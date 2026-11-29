@@ -9,7 +9,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#38B29C"
+      "backgroundColor": "#25A689"
     },
     "ios": {
       "supportsTablet": true,
@@ -22,7 +22,7 @@
       "package": "com.gozi.consumer",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#38B29C",
+        "backgroundColor": "#25A689",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

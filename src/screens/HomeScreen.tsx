@@ -26,6 +26,7 @@ import { colors } from '../constants/theme';
 import { useApp } from '../context/AppContext';
 import { FadeHeaderGradient } from '../components/FadeHeaderGradient';
 import { AnimatedSearchBar } from '../components/AnimatedSearchBar';
+import { AnimatedBrandTitle } from '../components/AnimatedBrandTitle';
 import { CategoryCard } from '../components/CategoryCard';
 import { ProductCard3Col } from '../components/ProductCard3Col';
 import { SmartLoader } from '../components/SmartLoader';
@@ -163,11 +164,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* Row 1: Brand Typography (Blinkit 2-Color: Orange GO + Teal ZI + ' in') + Profile Avatar */}
           <View style={styles.topBrandRow}>
             <View>
-              <View style={styles.brandTitleRow}>
-                <Text style={styles.brandTitleGo}>GO</Text>
-                <Text style={styles.brandTitleZi}>ZI</Text>
-                <Text style={styles.brandTitleIn}> in</Text>
-              </View>
+              <AnimatedBrandTitle />
 
               {/* Row 2: Delivery Time with full word "minutes" */}
               <View style={styles.deliveryTimeRow}>

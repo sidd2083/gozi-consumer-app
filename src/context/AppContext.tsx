@@ -13,6 +13,7 @@ interface AppContextType {
   setActiveAddress: (address: UserAddress) => void;
   logout: () => Promise<void>;
   updateUserName: (name: string) => void;
+  updateUserProfile: (data: { name?: string; phone?: string; addressText?: string }) => void;
   addAddress: (address: Omit<UserAddress, 'id'>) => void;
   completeOnboarding: (user: UserProfile) => Promise<void>;
 }
@@ -80,6 +81,46 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  const updateUserProfile = (data: { name?: string; phone?: string; addressText?: string }) => {
+    if (!user) return;
+    let updatedAddresses = [...user.addresses];
+    if (data.addressText && data.addressText.trim()) {
+      if (updatedAddresses.length > 0) {
+        updatedAddresses[0] = {
+          ...updatedAddresses[0],
+          fullAddress: data.addressText.trim(),
+        };
+      } else {
+        const newAddr: UserAddress = {
+          id: 'addr-' + Date.now(),
+          label: 'Home',
+          fullAddress: data.addressText.trim(),
+          landmark: '',
+          lat: 27.421278,
+          lng: 85.042722,
+        };
+        updatedAddresses = [newAddr];
+      }
+      if (activeAddress) {
+        setActiveAddressState({
+          ...activeAddress,
+          fullAddress: data.addressText.trim(),
+        });
+      } else if (updatedAddresses[0]) {
+        setActiveAddressState(updatedAddresses[0]);
+      }
+    }
+
+    const updated: UserProfile = {
+      ...user,
+      name: data.name?.trim() || user.name,
+      phone: data.phone?.trim() || user.phone,
+      addresses: updatedAddresses,
+    };
+    setUserState(updated);
+    saveUserSession(updated);
+  };
+
   const addAddress = (addressData: Omit<UserAddress, 'id'>) => {
     if (!user) return;
     const newAddr: UserAddress = {
@@ -106,6 +147,7 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setActiveAddress,
         logout,
         updateUserName,
+        updateUserProfile,
         addAddress,
         completeOnboarding,
       }}
