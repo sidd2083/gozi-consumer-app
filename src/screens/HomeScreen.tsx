@@ -121,15 +121,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [activeAddress?.lat, activeAddress?.lng]
   );
 
-  const getDeptCategories = (dept: DepartmentName) =>
-    categories.filter((c) => c.department === dept);
+  const groupedCategories = useMemo(() => {
+    const groups: { [key: string]: Category[] } = {};
+    categories.forEach((cat) => {
+      const sec = cat.sectionName || cat.department || 'All Categories';
+      if (!groups[sec]) groups[sec] = [];
+      groups[sec].push(cat);
+    });
+    return Object.entries(groups).map(([label, cats]) => ({
+      label,
+      cats,
+    }));
+  }, [categories]);
 
-  const getDeptProducts = (dept: DepartmentName) =>
-    products.filter((p) => p.department === dept);
+  const availableProducts = useMemo(
+    () => products.filter((p) => !p.isHidden),
+    [products]
+  );
 
   const trendingProducts = useMemo(
-    () => products.filter((p) => p.isTrending).slice(0, 12),
-    [products]
+    () => {
+      const trending = products.filter((p) => p.isTrending && !p.isHidden);
+      return trending.length > 0 ? trending.slice(0, 12) : availableProducts.slice(0, 12);
+    },
+    [products, availableProducts]
   );
 
   const handleFilterPress = (filterId: string) => {
@@ -240,27 +255,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </ScrollView>
         </View>
 
-        {/* 1st Position: Grocery & Kitchen Essentials (4-per-row Categories) */}
-        {(() => {
-          const firstSection = MAIN_SECTIONS[0];
-          const sectionCats = getDeptCategories(firstSection.dept);
-          if (sectionCats.length === 0) return null;
-          return (
-            <View key={firstSection.dept} style={styles.sectionBlock}>
-              <Text style={styles.sectionHeading}>{firstSection.label}</Text>
-              <View style={styles.catGrid}>
-                {sectionCats.map((cat) => (
-                  <CategoryCard
-                    key={cat.id}
-                    category={cat}
-                    width={catCardWidth}
-                    onPress={() => onNavigateToCategory(cat.id)}
-                  />
-                ))}
-              </View>
+        {/* 1st Position: Primary Category Group (4-per-row Categories) */}
+        {groupedCategories.length > 0 && (
+          <View style={styles.sectionBlock}>
+            <Text style={styles.sectionHeading}>{groupedCategories[0].label}</Text>
+            <View style={styles.catGrid}>
+              {groupedCategories[0].cats.map((cat) => (
+                <CategoryCard
+                  key={cat.id}
+                  category={cat}
+                  width={catCardWidth}
+                  onPress={() => onNavigateToCategory(cat.id)}
+                />
+              ))}
             </View>
-          );
-        })()}
+          </View>
+        )}
 
         {/* 2nd Position in Hierarchy: RESTAURANTS / FOOD */}
         <View style={styles.foodSectionBlock}>
@@ -288,54 +298,29 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* Subsequent Main Sections with 4-per-row Categories */}
-        {MAIN_SECTIONS.slice(1).map((section) => {
-          const sectionCats = getDeptCategories(section.dept);
-          if (sectionCats.length === 0) return null;
-          return (
-            <View key={section.dept} style={styles.sectionBlock}>
-              <Text style={styles.sectionHeading}>{section.label}</Text>
-              <View style={styles.catGrid}>
-                {sectionCats.map((cat) => (
-                  <CategoryCard
-                    key={cat.id}
-                    category={cat}
-                    width={catCardWidth}
-                    onPress={() => onNavigateToCategory(cat.id)}
-                  />
-                ))}
-              </View>
+        {/* Subsequent Category Groups (4-per-row Categories) */}
+        {groupedCategories.slice(1).map((group) => (
+          <View key={group.label} style={styles.sectionBlock}>
+            <Text style={styles.sectionHeading}>{group.label}</Text>
+            <View style={styles.catGrid}>
+              {group.cats.map((cat) => (
+                <CategoryCard
+                  key={cat.id}
+                  category={cat}
+                  width={catCardWidth}
+                  onPress={() => onNavigateToCategory(cat.id)}
+                />
+              ))}
             </View>
-          );
-        })}
+          </View>
+        ))}
 
-        {/* Curated Shelf Sections: 3-IN-A-ROW PRODUCTS */}
-        {SHELF_SECTIONS.map((shelf) => {
-          const shelfProducts = getDeptProducts(shelf.dept);
-          if (shelfProducts.length === 0) return null;
-          return (
-            <View key={shelf.dept} style={styles.sectionBlock}>
-              <Text style={styles.sectionHeading}>{shelf.label}</Text>
-              <View style={styles.productGrid3Col}>
-                {shelfProducts.map((prod) => (
-                  <ProductCard3Col
-                    key={prod.id}
-                    product={prod}
-                    onPress={() => onSelectProduct(prod)}
-                    width={prodCardWidth}
-                  />
-                ))}
-              </View>
-            </View>
-          );
-        })}
-
-        {/* Popular Right Now Feed: 3-IN-A-ROW PRODUCTS */}
-        {trendingProducts.length > 0 && (
+        {/* Real Products Feed from Admin: 3-IN-A-ROW PRODUCTS */}
+        {availableProducts.length > 0 && (
           <View style={styles.sectionBlock}>
-            <Text style={styles.sectionHeading}>Popular in Hetauda Right Now</Text>
+            <Text style={styles.sectionHeading}>Daily Essentials & Fresh Picks</Text>
             <View style={styles.productGrid3Col}>
-              {trendingProducts.map((prod) => (
+              {availableProducts.map((prod) => (
                 <ProductCard3Col
                   key={prod.id}
                   product={prod}

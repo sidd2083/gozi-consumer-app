@@ -17,7 +17,7 @@ import {
   INITIAL_PRODUCTS, 
   INITIAL_USER 
 } from '../mock/mockData';
-import { Category, Product, AppConfig, Order, UserProfile, OrderStatus } from '../types';
+import { Category, Product, AppConfig, Order, UserProfile, OrderStatus, DepartmentName } from '../types';
 
 const STORAGE_KEY_CATEGORIES = '@gozii_catalog_categories';
 const STORAGE_KEY_PRODUCTS = '@gozii_catalog_products';
@@ -110,22 +110,40 @@ async function refreshCatalogFromFirestore(newVersion: string) {
     const catsSnap = await getDocs(collection(db, 'categories'));
     if (!catsSnap.empty) {
       const freshCats = catsSnap.docs
-        .map(d => ({ id: d.id, ...d.data() } as Category))
-        .filter(c => c.isActive !== false);
+        .map((d) => {
+          const raw = d.data();
+          return {
+            id: d.id,
+            ...raw,
+            department: (raw.department || raw.sectionName || 'Grocery & Kitchen') as DepartmentName,
+            sectionName: raw.sectionName || raw.department || 'Grocery & Kitchen',
+            displayOrder: raw.displayOrder || raw.priorityOrder || 0,
+          } as unknown as Category;
+        })
+        .filter((c) => c.isActive !== false);
       freshCats.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
       inMemoryCategories = freshCats;
       await AsyncStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(freshCats));
-      listeners.categories.forEach(cb => cb(freshCats));
+      listeners.categories.forEach((cb) => cb(freshCats));
     }
 
     const prodsSnap = await getDocs(collection(db, 'products'));
     if (!prodsSnap.empty) {
       const freshProds = prodsSnap.docs
-        .map(d => ({ id: d.id, ...d.data() } as Product))
-        .filter(p => !p.isHidden);
+        .map((d) => {
+          const raw = d.data();
+          return {
+            id: d.id,
+            ...raw,
+            department: (raw.department || raw.sectionName || 'Grocery & Kitchen') as DepartmentName,
+            sectionName: raw.sectionName || raw.department || 'Grocery & Kitchen',
+            images: Array.isArray(raw.images) && raw.images.length > 0 ? raw.images : (raw.imageUrl ? [raw.imageUrl] : []),
+          } as unknown as Product;
+        })
+        .filter((p) => !p.isHidden);
       inMemoryProducts = freshProds;
       await AsyncStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify(freshProds));
-      listeners.products.forEach(cb => cb(freshProds));
+      listeners.products.forEach((cb) => cb(freshProds));
     }
 
     await AsyncStorage.setItem(STORAGE_KEY_CATALOG_VER, newVersion);
@@ -147,8 +165,17 @@ export function subscribeCategories(callback: (categories: Category[]) => void):
       const unsubscribe = onSnapshot(colRef, (snapshot) => {
         if (!snapshot.empty) {
           const items = snapshot.docs
-            .map(d => ({ id: d.id, ...d.data() } as Category))
-            .filter(c => c.isActive !== false);
+            .map((d) => {
+              const raw = d.data();
+              return {
+                id: d.id,
+                ...raw,
+                department: (raw.department || raw.sectionName || 'Grocery & Kitchen') as DepartmentName,
+                sectionName: raw.sectionName || raw.department || 'Grocery & Kitchen',
+                displayOrder: raw.displayOrder || raw.priorityOrder || 0,
+              } as unknown as Category;
+            })
+            .filter((c) => c.isActive !== false);
           items.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
           inMemoryCategories = items;
           AsyncStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(items)).catch(() => {});
@@ -197,7 +224,16 @@ export function subscribeProducts(
 
       const unsubscribe = onSnapshot(q, (snapshot) => {
         const items = snapshot.docs
-          .map(d => ({ id: d.id, ...d.data() } as Product))
+          .map((d) => {
+            const raw = d.data();
+            return {
+              id: d.id,
+              ...raw,
+              department: (raw.department || raw.sectionName || 'Grocery & Kitchen') as DepartmentName,
+              sectionName: raw.sectionName || raw.department || 'Grocery & Kitchen',
+              images: Array.isArray(raw.images) && raw.images.length > 0 ? raw.images : (raw.imageUrl ? [raw.imageUrl] : []),
+            } as unknown as Product;
+          })
           .filter(p => !p.isHidden);
 
         if (!categoryId) {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, StatusBar, useWindowDimensions } from 'react-native';
 import { colors } from '../constants/theme';
 import { CategoryCard } from '../components/CategoryCard';
@@ -55,7 +55,18 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({
     );
   }
 
-  const getDeptCats = (dept: DepartmentName) => categories.filter((c) => c.department === dept);
+  const groupedCategories = useMemo(() => {
+    const groups: { [key: string]: Category[] } = {};
+    categories.forEach((cat) => {
+      const sec = cat.sectionName || cat.department || 'All Categories';
+      if (!groups[sec]) groups[sec] = [];
+      groups[sec].push(cat);
+    });
+    return Object.entries(groups).map(([label, cats]) => ({
+      label,
+      cats,
+    }));
+  }, [categories]);
 
   return (
     <View style={styles.container}>
@@ -64,14 +75,12 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({
         <Text style={styles.headerTitle}>All Categories</Text>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {SECTION_DEPTS.map((section) => {
-          const cats = getDeptCats(section.dept);
-          if (cats.length === 0) return null;
+        {groupedCategories.map((section) => {
           return (
-            <View key={section.dept} style={styles.sectionBlock}>
+            <View key={section.label} style={styles.sectionBlock}>
               <Text style={styles.sectionHeading}>{section.label}</Text>
               <View style={styles.catGrid}>
-                {cats.map((cat) => (
+                {section.cats.map((cat) => (
                   <CategoryCard
                     key={cat.id}
                     category={cat}
