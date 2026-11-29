@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, StyleSheet, StatusBar } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, StatusBar, useWindowDimensions } from 'react-native';
 import { colors } from '../constants/theme';
 import { CategoryCard } from '../components/CategoryCard';
 import { CategorySplitScreen } from './CategorySplitScreen';
 import { subscribeCategories } from '../services/dataService';
-import { Category, DepartmentName } from '../types';
+import { Category, DepartmentName, Product } from '../types';
 
 interface CategoriesTabScreenProps {
   initialCategoryId?: string;
+  onSelectProduct?: (product: Product) => void;
 }
 
 const SECTION_DEPTS: { dept: DepartmentName; label: string }[] = [
@@ -18,9 +19,18 @@ const SECTION_DEPTS: { dept: DepartmentName; label: string }[] = [
   { dept: 'Household Essentials & Stationery', label: 'Household Essentials' },
 ];
 
-export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({ initialCategoryId }) => {
+const SCREEN_PADDING = 12;
+
+export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({
+  initialCategoryId,
+  onSelectProduct,
+}) => {
+  const { width: windowWidth } = useWindowDimensions();
   const [categories, setCategories] = useState<Category[]>([]);
   const [drillCategoryId, setDrillCategoryId] = useState<string | null>(initialCategoryId || null);
+
+  // Responsive 4-in-a-row column calculation
+  const catCardWidth = Math.floor((windowWidth - (SCREEN_PADDING * 2) - 24) / 4);
 
   useEffect(() => {
     const unsub = subscribeCategories((cats) => setCategories(cats));
@@ -40,6 +50,7 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({ initia
         allCategories={categories}
         onBack={() => setDrillCategoryId(null)}
         onSelectCategory={(id) => setDrillCategoryId(id)}
+        onSelectProduct={onSelectProduct}
       />
     );
   }
@@ -61,7 +72,12 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({ initia
               <Text style={styles.sectionHeading}>{section.label}</Text>
               <View style={styles.catGrid}>
                 {cats.map((cat) => (
-                  <CategoryCard key={cat.id} category={cat} onPress={() => setDrillCategoryId(cat.id)} />
+                  <CategoryCard
+                    key={cat.id}
+                    category={cat}
+                    width={catCardWidth}
+                    onPress={() => setDrillCategoryId(cat.id)}
+                  />
                 ))}
               </View>
             </View>
@@ -74,11 +90,41 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({ initia
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
-  header: { paddingHorizontal: 14, paddingTop: 52, paddingBottom: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-  headerTitle: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, letterSpacing: -0.3 },
-  scrollContent: { paddingBottom: 20 },
-  sectionBlock: { paddingHorizontal: 14, marginTop: 18 },
-  sectionHeading: { fontSize: 15, fontWeight: '800', color: colors.textPrimary, letterSpacing: -0.2, marginBottom: 10 },
-  catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
+    paddingHorizontal: SCREEN_PADDING,
+    paddingTop: 52,
+    paddingBottom: 12,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.3,
+  },
+  scrollContent: {
+    paddingBottom: 20,
+  },
+  sectionBlock: {
+    paddingHorizontal: SCREEN_PADDING,
+    marginTop: 18,
+  },
+  sectionHeading: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+    marginBottom: 10,
+  },
+  catGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
 });

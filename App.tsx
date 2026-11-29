@@ -206,7 +206,12 @@ function MainAppShell() {
       case 'food':
         return <FoodScreen onBack={() => setActiveTab('home')} />;
       case 'categories':
-        return <CategoriesTabScreen initialCategoryId={selectedCategoryId} />;
+        return (
+          <CategoriesTabScreen
+            initialCategoryId={selectedCategoryId}
+            onSelectProduct={(prod) => setSelectedProduct(prod)}
+          />
+        );
       case 'cart':
         return (
           <CartScreen

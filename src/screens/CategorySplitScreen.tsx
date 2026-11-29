@@ -1,9 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, StatusBar, Dimensions } from 'react-native';
+import {
+  View,
+  Text,
+  ScrollView,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  StatusBar,
+  useWindowDimensions,
+} from 'react-native';
 import { ArrowLeft } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { ProductCard } from '../components/ProductCard';
-import { ProductDetailModal } from '../components/ProductDetailModal';
 import { subscribeProducts } from '../services/dataService';
 import { Category, Product } from '../types';
 
@@ -12,16 +20,24 @@ interface CategorySplitScreenProps {
   allCategories: Category[];
   onBack: () => void;
   onSelectCategory: (id: string) => void;
+  onSelectProduct?: (product: Product) => void;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const LEFT_RAIL_WIDTH = 80;
-const COLUMN_CARD_WIDTH = Math.floor((SCREEN_WIDTH - LEFT_RAIL_WIDTH - 28) / 2);
+const LEFT_RAIL_WIDTH = 84;
 
-export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({ category, allCategories, onBack, onSelectCategory }) => {
+export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({
+  category,
+  allCategories,
+  onBack,
+  onSelectCategory,
+  onSelectProduct,
+}) => {
+  const { width: windowWidth } = useWindowDimensions();
   const [products, setProducts] = useState<Product[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [activeSubCat, setActiveSubCat] = useState<string>('All');
+
+  // Responsive 2-column card width inside right feed
+  const columnCardWidth = Math.floor((windowWidth - LEFT_RAIL_WIDTH - 24) / 2);
 
   useEffect(() => {
     setActiveSubCat('All');
@@ -42,8 +58,18 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({ catego
     return allCategories.filter((c) => c.department === category.department);
   }, [allCategories, category]);
 
+  const handleProductPress = (item: Product) => {
+    if (onSelectProduct) {
+      onSelectProduct(item);
+    }
+  };
+
   const renderProductItem = ({ item }: { item: Product }) => (
-    <ProductCard product={item} onPress={() => setSelectedProduct(item)} width={COLUMN_CARD_WIDTH} />
+    <ProductCard
+      product={item}
+      onPress={() => handleProductPress(item)}
+      width={columnCardWidth}
+    />
   );
 
   return (
@@ -56,18 +82,32 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({ catego
           <ArrowLeft size={20} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.headerMeta}>
-          <Text style={styles.headerTitle} numberOfLines={1}>{category?.name || 'Category'}</Text>
-          <Text style={styles.headerSub} numberOfLines={1}>{category?.department || ''}</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {category?.name || 'Category'}
+          </Text>
+          <Text style={styles.headerSub} numberOfLines={1}>
+            {category?.department || ''}
+          </Text>
         </View>
       </View>
 
       {/* Sub-Category Chips */}
       {subCategories.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipContent}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipScroll}
+          contentContainerStyle={styles.chipContent}
+        >
           {subCategories.map((sub) => {
             const isActive = sub === activeSubCat;
             return (
-              <TouchableOpacity key={sub} activeOpacity={0.8} style={[styles.chip, isActive && styles.chipActive]} onPress={() => setActiveSubCat(sub)}>
+              <TouchableOpacity
+                key={sub}
+                activeOpacity={0.8}
+                style={[styles.chip, isActive && styles.chipActive]}
+                onPress={() => setActiveSubCat(sub)}
+              >
                 <Text style={[styles.chipText, isActive && styles.chipTextActive]}>{sub}</Text>
               </TouchableOpacity>
             );
@@ -83,19 +123,31 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({ catego
             {railCategories.map((cat) => {
               const isSelected = cat.id === category?.id;
               return (
-                <TouchableOpacity key={cat.id} activeOpacity={0.8} style={[styles.railItem, isSelected && styles.railItemSelected]} onPress={() => onSelectCategory(cat.id)}>
+                <TouchableOpacity
+                  key={cat.id}
+                  activeOpacity={0.8}
+                  style={[styles.railItem, isSelected && styles.railItemSelected]}
+                  onPress={() => onSelectCategory(cat.id)}
+                >
                   {isSelected && <View style={styles.activeIndicator} />}
-                  <Text numberOfLines={2} style={[styles.railText, isSelected && styles.railTextSelected]}>{cat.name}</Text>
+                  <Text
+                    numberOfLines={2}
+                    style={[styles.railText, isSelected && styles.railTextSelected]}
+                  >
+                    {cat.name}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
           </ScrollView>
         </View>
 
-        {/* Right 2-Column Vertical Product Grid (strict, no horizontal scroll) */}
+        {/* Right 2-Column Vertical Product Grid */}
         <View style={styles.rightFeed}>
           {filteredProducts.length === 0 ? (
-            <View style={styles.emptyState}><Text style={styles.emptyText}>No products found</Text></View>
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyText}>No products found in this category</Text>
+            </View>
           ) : (
             <FlatList
               data={filteredProducts}
@@ -109,35 +161,143 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({ catego
           )}
         </View>
       </View>
-
-      <ProductDetailModal product={selectedProduct} visible={!!selectedProduct} onClose={() => setSelectedProduct(null)} />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 52, paddingBottom: 12, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.canvasMuted, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
-  headerMeta: { flex: 1 },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: colors.textPrimary, letterSpacing: -0.3 },
-  headerSub: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
-  chipScroll: { maxHeight: 44, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-  chipContent: { paddingHorizontal: 14, paddingVertical: 8, gap: 6, flexDirection: 'row' },
-  chip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, backgroundColor: colors.canvasMuted, borderWidth: 1, borderColor: colors.border },
-  chipActive: { backgroundColor: colors.brandGreenLight, borderColor: colors.brandGreen },
-  chipText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
-  chipTextActive: { color: colors.brandGreenDark },
-  splitBody: { flex: 1, flexDirection: 'row' },
-  leftRail: { width: LEFT_RAIL_WIDTH, backgroundColor: '#F9FAFB', borderRightWidth: 1, borderRightColor: colors.borderLight },
-  railItem: { paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', position: 'relative' },
-  railItemSelected: { backgroundColor: '#FFFFFF' },
-  activeIndicator: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 1.5, backgroundColor: colors.brandGreen },
-  railText: { fontSize: 10, fontWeight: '600', color: colors.textSecondary, textAlign: 'center', lineHeight: 13 },
-  railTextSelected: { color: colors.brandGreenDark, fontWeight: '800' },
-  rightFeed: { flex: 1 },
-  feedContent: { padding: 10, paddingBottom: 120 },
-  columnWrapper: { justifyContent: 'space-between', marginBottom: 10 },
-  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60 },
-  emptyText: { fontSize: 14, color: colors.textMuted, fontWeight: '600' },
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingTop: 52,
+    paddingBottom: 12,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  headerMeta: {
+    flex: 1,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  headerSub: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  chipScroll: {
+    maxHeight: 44,
+    backgroundColor: '#FAFAFA',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  chipContent: {
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  chipActive: {
+    backgroundColor: colors.brandGreen,
+    borderColor: colors.brandGreen,
+  },
+  chipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  chipTextActive: {
+    color: '#FFFFFF',
+  },
+  splitBody: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  leftRail: {
+    width: LEFT_RAIL_WIDTH,
+    backgroundColor: '#F8FAFC',
+    borderRightWidth: 1,
+    borderRightColor: '#F1F5F9',
+  },
+  railItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  railItemSelected: {
+    backgroundColor: '#FFFFFF',
+  },
+  activeIndicator: {
+    position: 'absolute',
+    left: 0,
+    top: 6,
+    bottom: 6,
+    width: 3.5,
+    backgroundColor: colors.brandGreen,
+    borderTopRightRadius: 3,
+    borderBottomRightRadius: 3,
+  },
+  railText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+  railTextSelected: {
+    color: colors.brandGreenDark,
+    fontWeight: '900',
+  },
+  rightFeed: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    padding: 8,
+  },
+  columnWrapper: {
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  feedContent: {
+    paddingBottom: 90,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  emptyText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
 });

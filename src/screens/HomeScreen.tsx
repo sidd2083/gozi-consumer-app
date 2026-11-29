@@ -7,11 +7,21 @@ import {
   StyleSheet,
   StatusBar,
   RefreshControl,
-  Dimensions,
+  useWindowDimensions,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
-import { ChevronDown, User, Zap, UtensilsCrossed, ChevronRight, Sparkles } from 'lucide-react-native';
+import {
+  ChevronDown,
+  User,
+  Zap,
+  UtensilsCrossed,
+  ChevronRight,
+  Sparkles,
+  ShoppingBag,
+  BookOpen,
+  Trophy,
+} from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { useApp } from '../context/AppContext';
 import { FadeHeaderGradient } from '../components/FadeHeaderGradient';
@@ -34,18 +44,16 @@ interface HomeScreenProps {
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SCREEN_PADDING = 12;
-const PROD_CARD_WIDTH = Math.floor((SCREEN_WIDTH - 40) / 3);
 
-// Horizontal Quick Filter Chips
-const QUICK_FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'grocery', label: 'Grocery' },
-  { id: 'food', label: 'Food' },
-  { id: 'stationery', label: 'Stationery' },
-  { id: 'tech', label: 'Tech' },
-  { id: 'sports', label: 'Sports' },
+// Horizontal Quick Filter Chips with Icons
+const QUICK_FILTERS: { id: string; label: string; icon: React.FC<any> }[] = [
+  { id: 'all', label: 'All', icon: Sparkles },
+  { id: 'grocery', label: 'Grocery', icon: ShoppingBag },
+  { id: 'food', label: 'Food', icon: UtensilsCrossed },
+  { id: 'stationery', label: 'Stationery', icon: BookOpen },
+  { id: 'tech', label: 'Tech', icon: Zap },
+  { id: 'sports', label: 'Sports', icon: Trophy },
 ];
 
 const MAIN_SECTIONS: { dept: DepartmentName; label: string }[] = [
@@ -72,12 +80,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectProduct,
   onScroll,
 }) => {
+  const { width: windowWidth } = useWindowDimensions();
   const { activeAddress } = useApp();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [activeFilter, setActiveFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+
+  // Dynamic responsive widths:
+  // 4 columns for categories: (width - 24 padding - 24 gaps) / 4
+  const catCardWidth = Math.floor((windowWidth - 24 - 24) / 4);
+  // 3 columns for products: (width - 24 padding - 16 gaps) / 3
+  const prodCardWidth = Math.floor((windowWidth - 24 - 16) / 3);
 
   useEffect(() => {
     const unsubCats = subscribeCategories((cats) => {
@@ -145,10 +160,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       >
         {/* Top Header */}
         <View style={styles.header}>
-          {/* Row 1: GOZI (ALL CAPS, bold, no logo mark) + Profile Avatar */}
+          {/* Row 1: Brand Typography (Blinkit 2-Color: Orange GO + Teal ZI + ' in') + Profile Avatar */}
           <View style={styles.topBrandRow}>
             <View>
-              <Text style={styles.brandTitleHeader}>GOZI</Text>
+              <View style={styles.brandTitleRow}>
+                <Text style={styles.brandTitleGo}>GO</Text>
+                <Text style={styles.brandTitleZi}>ZI</Text>
+                <Text style={styles.brandTitleIn}> in</Text>
+              </View>
+
               {/* Row 2: Delivery Time with full word "minutes" */}
               <View style={styles.deliveryTimeRow}>
                 <Text style={styles.bigDeliveryMinutes}>{eta.label}</Text>
@@ -188,7 +208,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* Search Bar */}
           <AnimatedSearchBar onPress={onNavigateToSearch} />
 
-          {/* Horizontal Quick Filter Chips: All, Grocery, Food, Stationery, Tech, Sports */}
+          {/* Horizontal Quick Filter Chips WITH ICONS */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -196,6 +216,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           >
             {QUICK_FILTERS.map((chip) => {
               const isSelected = activeFilter === chip.id;
+              const IconComp = chip.icon;
+
               return (
                 <TouchableOpacity
                   key={chip.id}
@@ -206,6 +228,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     isSelected && styles.filterChipActive,
                   ]}
                 >
+                  <IconComp
+                    size={14}
+                    color={isSelected ? '#FFFFFF' : '#475569'}
+                    strokeWidth={2.4}
+                  />
                   <Text
                     style={[
                       styles.filterChipText,
@@ -220,7 +247,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </ScrollView>
         </View>
 
-        {/* 1st Position: Grocery & Kitchen Essentials */}
+        {/* 1st Position: Grocery & Kitchen Essentials (4-per-row Categories) */}
         {(() => {
           const firstSection = MAIN_SECTIONS[0];
           const sectionCats = getDeptCategories(firstSection.dept);
@@ -233,6 +260,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <CategoryCard
                     key={cat.id}
                     category={cat}
+                    width={catCardWidth}
                     onPress={() => onNavigateToCategory(cat.id)}
                   />
                 ))}
@@ -279,6 +307,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <CategoryCard
                     key={cat.id}
                     category={cat}
+                    width={catCardWidth}
                     onPress={() => onNavigateToCategory(cat.id)}
                   />
                 ))}
@@ -300,7 +329,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     key={prod.id}
                     product={prod}
                     onPress={() => onSelectProduct(prod)}
-                    width={PROD_CARD_WIDTH}
+                    width={prodCardWidth}
                   />
                 ))}
               </View>
@@ -318,7 +347,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   key={prod.id}
                   product={prod}
                   onPress={() => onSelectProduct(prod)}
-                  width={PROD_CARD_WIDTH}
+                  width={prodCardWidth}
                 />
               ))}
             </View>
@@ -352,13 +381,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 8,
+    marginBottom: 6,
   },
-  brandTitleHeader: {
-    fontSize: 26,
+  brandTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  brandTitleGo: {
+    fontSize: 28,
+    fontWeight: '900',
+    color: '#F26A1B', // Logo Orange
+    letterSpacing: -0.4,
+  },
+  brandTitleZi: {
+    fontSize: 28,
+    fontWeight: '900',
+    color: '#27A98C', // Logo Teal-Green
+    letterSpacing: -0.4,
+  },
+  brandTitleIn: {
+    fontSize: 22,
     fontWeight: '900',
     color: '#0F172A',
-    letterSpacing: 0.5,
+    letterSpacing: -0.4,
   },
   deliveryTimeRow: {
     flexDirection: 'row',
@@ -367,10 +412,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   bigDeliveryMinutes: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '900',
-    color: colors.brandGreenDark,
-    letterSpacing: -0.5,
+    color: '#0F172A',
+    letterSpacing: -0.6,
   },
   lightningPill: {
     flexDirection: 'row',
@@ -435,7 +480,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   filterChip: {
-    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
     backgroundColor: '#F1F5F9',
@@ -530,7 +578,7 @@ const styles = StyleSheet.create({
   catGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
   productGrid3Col: {
     flexDirection: 'row',

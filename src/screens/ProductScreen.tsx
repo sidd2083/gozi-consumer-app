@@ -7,10 +7,10 @@ import {
   ScrollView,
   StyleSheet,
   StatusBar,
-  Dimensions,
+  useWindowDimensions,
   SafeAreaView,
 } from 'react-native';
-import { ArrowLeft, Minus, Plus, ShieldCheck, Clock, Share2, Sparkles, Package } from 'lucide-react-native';
+import { ArrowLeft, Minus, Plus, ShieldCheck, Clock, Package } from 'lucide-react-native';
 import { Product } from '../types';
 import { colors } from '../constants/theme';
 import { useCart } from '../context/CartContext';
@@ -21,17 +21,19 @@ interface ProductScreenProps {
   onNavigateToCart?: () => void;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
 export const ProductScreen: React.FC<ProductScreenProps> = ({
   product,
   onBack,
   onNavigateToCart,
 }) => {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { getItemQuantity, addToCart, removeFromCart } = useCart();
   const quantity = getItemQuantity(product.id);
   const hasDiscount = (product.mrp ?? 0) > (product.sellingPrice ?? 0);
   const primaryImage = product.images && product.images.length > 0 ? product.images[0] : null;
+
+  // Responsive image stage height
+  const stageHeight = Math.min(Math.round(windowWidth * 0.72), Math.round(windowHeight * 0.38), 340);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -59,7 +61,7 @@ export const ProductScreen: React.FC<ProductScreenProps> = ({
         contentContainerStyle={styles.scrollContent}
       >
         {/* Product Image Stage */}
-        <View style={styles.imageStage}>
+        <View style={[styles.imageStage, { height: stageHeight }]}>
           {primaryImage ? (
             <Image
               source={{ uri: primaryImage }}
@@ -68,7 +70,7 @@ export const ProductScreen: React.FC<ProductScreenProps> = ({
             />
           ) : (
             <View style={styles.noImagePlaceholder}>
-              <Package size={56} color="#CBD5E1" strokeWidth={1.5} />
+              <Package size={52} color="#CBD5E1" strokeWidth={1.5} />
               <Text style={styles.noImageText}>No image preview</Text>
             </View>
           )}
@@ -209,8 +211,7 @@ const styles = StyleSheet.create({
     paddingBottom: 110,
   },
   imageStage: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_WIDTH * 0.85,
+    width: '100%',
     backgroundColor: '#FAFAFA',
     alignItems: 'center',
     justifyContent: 'center',
@@ -219,8 +220,8 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   productImage: {
-    width: '85%',
-    height: '85%',
+    width: '82%',
+    height: '82%',
   },
   noImagePlaceholder: {
     alignItems: 'center',
@@ -234,11 +235,11 @@ const styles = StyleSheet.create({
   },
   discountBadge: {
     position: 'absolute',
-    top: 16,
-    left: 16,
+    top: 14,
+    left: 14,
     backgroundColor: colors.brandOrange,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4.5,
     borderRadius: 8,
   },
   discountText: {
@@ -248,7 +249,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   contentBody: {
-    padding: 18,
+    padding: 16,
   },
   badgeRow: {
     flexDirection: 'row',
@@ -285,11 +286,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   productTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '900',
     color: '#0F172A',
-    lineHeight: 26,
-    marginBottom: 8,
+    lineHeight: 25,
+    marginBottom: 6,
   },
   priceContainer: {
     flexDirection: 'row',
@@ -298,12 +299,12 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   sellingPrice: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '900',
     color: '#0F172A',
   },
   mrpPrice: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '600',
     color: '#94A3B8',
     textDecorationLine: 'line-through',
@@ -316,10 +317,10 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: '#F1F5F9',
-    marginVertical: 18,
+    marginVertical: 16,
   },
   sectionBlock: {
-    marginBottom: 18,
+    marginBottom: 16,
   },
   sectionHeading: {
     fontSize: 14,
@@ -396,8 +397,8 @@ const styles = StyleSheet.create({
   },
   addButton: {
     backgroundColor: colors.brandGreen,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
+    paddingVertical: 13,
+    paddingHorizontal: 30,
     borderRadius: 16,
     shadowColor: colors.brandGreen,
     shadowOffset: { width: 0, height: 4 },
