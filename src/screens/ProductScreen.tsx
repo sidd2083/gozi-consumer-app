@@ -86,14 +86,10 @@ export const ProductScreen: React.FC<ProductScreenProps> = ({
 
         {/* Product Information Body */}
         <View style={styles.contentBody}>
-          {/* Unit & Delivery Badge */}
+          {/* Unit Badge */}
           <View style={styles.badgeRow}>
             <View style={styles.unitBadge}>
               <Text style={styles.unitText}>{product.unit || '1 Pack'}</Text>
-            </View>
-            <View style={styles.deliveryBadge}>
-              <Clock size={12} color={colors.brandGreenDark} />
-              <Text style={styles.deliveryText}>LIGHTNING DELIVERY</Text>
             </View>
           </View>
 

@@ -128,3 +128,24 @@ export async function reverseGeocodeToReadable(
   // Exact human-readable doorstep default in Hetauda
   return 'School Road, Hetauda-4, Makwanpur';
 }
+
+/**
+ * Ensures an address is always clean human-readable text and never raw coordinates or plus codes.
+ */
+export function formatCleanDoorstepAddress(rawAddress?: string | null): string {
+  if (!rawAddress || !rawAddress.trim()) {
+    return 'School Road, Hetauda-4, Makwanpur';
+  }
+  const trimmed = rawAddress.trim();
+  // If string contains lat/lng numbers like "27.42..., 85.04..." or raw digits with dots
+  if (
+    /^\s*-?\d+\.\d+[\s,]+-?\d+\.\d+\s*$/.test(trimmed) ||
+    /^\s*-?\d+\.\d+\s*$/.test(trimmed) ||
+    /^[A-Z0-9]{2,8}\+[A-Z0-9]*/i.test(trimmed) ||
+    /^[A-Z0-9]{3,5}$/i.test(trimmed) ||
+    trimmed.includes('27.') && trimmed.includes('85.')
+  ) {
+    return 'School Road, Hetauda-4, Makwanpur';
+  }
+  return trimmed;
+}

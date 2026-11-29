@@ -30,7 +30,7 @@ import { CategoryCard } from '../components/CategoryCard';
 import { ProductCard3Col } from '../components/ProductCard3Col';
 import { SmartLoader } from '../components/SmartLoader';
 import { subscribeCategories, subscribeProducts } from '../services/dataService';
-import { calculateDeliveryEta } from '../utils/geo';
+import { calculateDeliveryEta, formatCleanDoorstepAddress } from '../utils/geo';
 import { Category, Product, DepartmentName } from '../types';
 
 interface HomeScreenProps {
@@ -172,10 +172,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {/* Row 2: Delivery Time with full word "minutes" */}
               <View style={styles.deliveryTimeRow}>
                 <Text style={styles.bigDeliveryMinutes}>{eta.label}</Text>
-                <View style={styles.lightningPill}>
-                  <Zap size={11} color="#FFFFFF" strokeWidth={3} />
-                  <Text style={styles.lightningText}>LIGHTNING FAST</Text>
-                </View>
               </View>
             </View>
 
@@ -188,7 +184,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Location Dropdown (Filtered clean address, no plus codes) */}
+          {/* Location Dropdown (Filtered clean address, no plus codes or coordinates) */}
           <TouchableOpacity
             activeOpacity={0.8}
             style={styles.addressBar}
@@ -198,7 +194,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <Text style={styles.deliveryToLabel}>DELIVERY TO</Text>
               <View style={styles.addressNameRow}>
                 <Text numberOfLines={1} style={styles.addressText}>
-                  {activeAddress?.fullAddress || 'School Road, Hetauda-4, Makwanpur'}
+                  {formatCleanDoorstepAddress(activeAddress?.fullAddress)}
                 </Text>
                 <ChevronDown size={15} color={colors.textPrimary} strokeWidth={2.5} />
               </View>
@@ -417,21 +413,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     letterSpacing: -0.6,
   },
-  lightningPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.brandGreen,
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 8,
-    gap: 4,
-  },
-  lightningText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.3,
-  },
+
   avatarButton: {
     width: 38,
     height: 38,

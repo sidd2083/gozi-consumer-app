@@ -44,7 +44,7 @@ export const FoodScreen: React.FC<FoodScreenProps> = ({ onBack }) => {
         <View style={styles.featureBox}>
           <View style={styles.featureItem}>
             <Clock size={18} color={colors.brandGreen} />
-            <Text style={styles.featureText}>Lightning 15-20 Min Kitchen Dispatches</Text>
+            <Text style={styles.featureText}>Fast 15-20 Min Kitchen Dispatches</Text>
           </View>
           <View style={styles.featureItem}>
             <Sparkles size={18} color={colors.brandOrange} />
