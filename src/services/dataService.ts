@@ -107,21 +107,22 @@ export function subscribeAppConfig(callback: (config: AppConfig) => void): () =>
 async function refreshCatalogFromFirestore(newVersion: string) {
   if (!isFirebaseConnected || !db) return;
   try {
-    const catsSnap = await getDocs(
-      query(collection(db, 'categories'), where('isActive', '==', true), orderBy('priorityOrder', 'asc'))
-    );
+    const catsSnap = await getDocs(collection(db, 'categories'));
     if (!catsSnap.empty) {
-      const freshCats = catsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Category));
+      const freshCats = catsSnap.docs
+        .map(d => ({ id: d.id, ...d.data() } as Category))
+        .filter(c => c.isActive !== false);
+      freshCats.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
       inMemoryCategories = freshCats;
       await AsyncStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(freshCats));
       listeners.categories.forEach(cb => cb(freshCats));
     }
 
-    const prodsSnap = await getDocs(
-      query(collection(db, 'products'), where('isHidden', '==', false))
-    );
+    const prodsSnap = await getDocs(collection(db, 'products'));
     if (!prodsSnap.empty) {
-      const freshProds = prodsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Product));
+      const freshProds = prodsSnap.docs
+        .map(d => ({ id: d.id, ...d.data() } as Product))
+        .filter(p => !p.isHidden);
       inMemoryProducts = freshProds;
       await AsyncStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify(freshProds));
       listeners.products.forEach(cb => cb(freshProds));
@@ -143,10 +144,12 @@ export function subscribeCategories(callback: (categories: Category[]) => void):
   if (isFirebaseConnected && db) {
     try {
       const colRef = collection(db, 'categories');
-      const q = query(colRef, where('isActive', '==', true), orderBy('priorityOrder', 'asc'));
-      const unsubscribe = onSnapshot(q, (snapshot) => {
+      const unsubscribe = onSnapshot(colRef, (snapshot) => {
         if (!snapshot.empty) {
-          const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Category));
+          const items = snapshot.docs
+            .map(d => ({ id: d.id, ...d.data() } as Category))
+            .filter(c => c.isActive !== false);
+          items.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
           inMemoryCategories = items;
           AsyncStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(items)).catch(() => {});
           callback(items);
@@ -176,36 +179,40 @@ export function subscribeProducts(
   categoryId: string | null,
   callback: (products: Product[]) => void
 ): () => void {
-  const getFiltered = () => {
+  const getFiltered = (source: Product[]) => {
     return categoryId 
-      ? inMemoryProducts.filter(p => p.categoryId === categoryId && !p.isHidden)
-      : inMemoryProducts.filter(p => !p.isHidden);
+      ? source.filter(p => p.categoryId === categoryId && !p.isHidden)
+      : source.filter(p => !p.isHidden);
   };
 
   // 1. Immediately fire in-memory / cached products (< 10ms)
-  callback(getFiltered());
+  callback(getFiltered(inMemoryProducts));
 
   if (isFirebaseConnected && db) {
     try {
       const colRef = collection(db, 'products');
       const q = categoryId 
-        ? query(colRef, where('categoryId', '==', categoryId), where('isHidden', '==', false))
-        : query(colRef, where('isHidden', '==', false));
+        ? query(colRef, where('categoryId', '==', categoryId))
+        : colRef;
 
       const unsubscribe = onSnapshot(q, (snapshot) => {
-        if (!snapshot.empty) {
-          const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Product));
-          if (!categoryId) {
-            inMemoryProducts = items;
-            AsyncStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify(items)).catch(() => {});
-          }
+        const items = snapshot.docs
+          .map(d => ({ id: d.id, ...d.data() } as Product))
+          .filter(p => !p.isHidden);
+
+        if (!categoryId) {
+          inMemoryProducts = items;
+          AsyncStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify(items)).catch(() => {});
           callback(items);
         } else {
-          callback(getFiltered());
+          // Update in-memory items belonging to this category
+          const remaining = inMemoryProducts.filter(p => p.categoryId !== categoryId);
+          inMemoryProducts = [...remaining, ...items];
+          callback(items);
         }
       }, (err) => {
         console.warn('[Gozii DataService] Firestore products listen error:', err);
-        callback(getFiltered());
+        callback(getFiltered(inMemoryProducts));
       });
       return unsubscribe;
     } catch (e) {
@@ -213,7 +220,7 @@ export function subscribeProducts(
     }
   }
 
-  const listener = () => callback(getFiltered());
+  const listener = () => callback(getFiltered(inMemoryProducts));
   listeners.products.add(listener);
   return () => {
     listeners.products.delete(listener);

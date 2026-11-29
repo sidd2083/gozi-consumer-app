@@ -41,9 +41,12 @@ export interface Category {
   id: string;
   name: string;
   imageUrl?: string;
-  department: DepartmentName;
-  priorityOrder: number;
-  isActive: boolean;
+  department?: DepartmentName;
+  sectionId?: string;
+  sectionName?: string;
+  displayOrder?: number;
+  priorityOrder?: number;
+  isActive?: boolean;
   subCategories?: string[];
 }
 

@@ -47,15 +47,31 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({
     }
   }, [category?.id]);
 
-  const subCategories = useMemo(() => category?.subCategories || ['All'], [category]);
+  const subCategories = useMemo(() => {
+    const raw = category?.subCategories || [];
+    if (raw.length === 0) return [];
+    return ['All', ...raw.filter((s) => s.toLowerCase() !== 'all')];
+  }, [category]);
+
   const filteredProducts = useMemo(() => {
     if (activeSubCat === 'All') return products;
-    return products.filter((p) => p.subCategory === activeSubCat);
+    return products.filter(
+      (p) => p.subCategory?.trim().toLowerCase() === activeSubCat.trim().toLowerCase()
+    );
   }, [products, activeSubCat]);
 
   const railCategories = useMemo(() => {
     if (!category) return allCategories;
-    return allCategories.filter((c) => c.department === category.department);
+    const sameSec = allCategories.filter((c) => {
+      if (category.sectionId && c.sectionId) {
+        return c.sectionId === category.sectionId;
+      }
+      if (category.department && c.department) {
+        return c.department === category.department;
+      }
+      return false;
+    });
+    return sameSec.length > 0 ? sameSec : allCategories;
   }, [allCategories, category]);
 
   const handleProductPress = (item: Product) => {

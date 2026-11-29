@@ -1,16 +1,18 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Animated, StyleSheet, Image } from 'react-native';
-import { Sparkles } from 'lucide-react-native';
+import { View, Animated, StyleSheet } from 'react-native';
 
 interface AnimatedBrandTitleProps {
   size?: 'normal' | 'large';
 }
 
+/**
+ * Pure 2-color smoothly transitioning Brand Title: GOZI in.
+ * No logo emblem, no star/spark - ultra clean, modern Blinkit-style typography.
+ */
 export const AnimatedBrandTitle: React.FC<AnimatedBrandTitleProps> = ({
   size = 'normal',
 }) => {
   const transitionAnim = useRef(new Animated.Value(0)).current;
-  const sparkAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     // Smooth 2-color loop switching between Brand Orange (#F26A1B) and Teal (#25A689)
@@ -29,30 +31,12 @@ export const AnimatedBrandTitle: React.FC<AnimatedBrandTitleProps> = ({
       ])
     );
 
-    // Continuous sparkling, floating pulse animation
-    const sparkLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(sparkAnim, {
-          toValue: 1,
-          duration: 1400,
-          useNativeDriver: true,
-        }),
-        Animated.timing(sparkAnim, {
-          toValue: 0,
-          duration: 1400,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
     colorLoop.start();
-    sparkLoop.start();
 
     return () => {
       colorLoop.stop();
-      sparkLoop.stop();
     };
-  }, [transitionAnim, sparkAnim]);
+  }, [transitionAnim]);
 
   // Color transitions: "GO" shifts Orange -> Teal -> Orange
   const goColor = transitionAnim.interpolate({
@@ -66,36 +50,10 @@ export const AnimatedBrandTitle: React.FC<AnimatedBrandTitleProps> = ({
     outputRange: ['#25A689', '#F26A1B'],
   });
 
-  // Spark scale & rotation
-  const sparkScale = sparkAnim.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0.85, 1.25, 0.85],
-  });
-
-  const sparkRotate = sparkAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['-10deg', '20deg'],
-  });
-
-  const sparkOpacity = sparkAnim.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0.6, 1.0, 0.6],
-  });
-
   const isLarge = size === 'large';
 
   return (
     <View style={styles.container}>
-      {/* Circular Gozii Mini Badge */}
-      <View style={styles.logoBadge}>
-        <Image
-          source={require('../../assets/images/gozi-logo.png')}
-          style={styles.logoImage}
-          resizeMode="contain"
-        />
-      </View>
-
-      {/* 2-Color Smoothly Transitioning Brand Title */}
       <View style={styles.textRow}>
         <Animated.Text
           style={[
@@ -124,19 +82,6 @@ export const AnimatedBrandTitle: React.FC<AnimatedBrandTitleProps> = ({
           {' '}in
         </Animated.Text>
       </View>
-
-      {/* Floating Animated Spark */}
-      <Animated.View
-        style={[
-          styles.sparkContainer,
-          {
-            transform: [{ scale: sparkScale }, { rotate: sparkRotate }],
-            opacity: sparkOpacity,
-          },
-        ]}
-      >
-        <Sparkles size={16} color="#F26A1B" strokeWidth={2.5} />
-      </Animated.View>
     </View>
   );
 };
@@ -145,26 +90,6 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  logoBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
-    overflow: 'hidden',
-  },
-  logoImage: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
   },
   textRow: {
     flexDirection: 'row',
@@ -172,27 +97,22 @@ const styles = StyleSheet.create({
   },
   brandLetter: {
     fontWeight: '900',
-    letterSpacing: -0.6,
+    letterSpacing: -0.8,
   },
   brandNormal: {
-    fontSize: 26,
+    fontSize: 27,
   },
   brandLarge: {
-    fontSize: 32,
+    fontSize: 34,
   },
   brandIn: {
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#0F172A',
   },
   brandInNormal: {
-    fontSize: 18,
+    fontSize: 19,
   },
   brandInLarge: {
-    fontSize: 22,
-  },
-  sparkContainer: {
-    marginLeft: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    fontSize: 24,
   },
 });
