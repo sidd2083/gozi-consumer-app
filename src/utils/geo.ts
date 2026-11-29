@@ -45,7 +45,7 @@ export function calculateDeliveryEta(lat?: number, lng?: number): {
   if (!lat || !lng || isNaN(lat) || isNaN(lng)) {
     return {
       minutes: 10,
-      label: '10 MINS',
+      label: '10 minutes',
       distanceKm: 1.2,
     };
   }
@@ -62,7 +62,7 @@ export function calculateDeliveryEta(lat?: number, lng?: number): {
 
   return {
     minutes: totalMins,
-    label: `${totalMins} MINS`,
+    label: `${totalMins} minutes`,
     distanceKm: Math.round(dist * 10) / 10,
   };
 }

@@ -18,10 +18,14 @@ import { CartScreen } from './src/screens/CartScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
 import { OrderTrackingScreen } from './src/screens/OrderTrackingScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
+import { ProductScreen } from './src/screens/ProductScreen';
+import { FoodScreen } from './src/screens/FoodScreen';
+import { ShellSectionScreen } from './src/screens/ShellSectionScreen';
 import { AddressSelectorModal } from './src/components/AddressSelectorModal';
 import { BottomNavBar, TabName } from './src/components/BottomNavBar';
 import { FloatingCartBar } from './src/components/FloatingCartBar';
 import { colors } from './src/constants/theme';
+import { Product } from './src/types';
 
 function MainAppShell() {
   const { user, isAuthLoading } = useApp();
@@ -29,6 +33,8 @@ function MainAppShell() {
   const [showSplash, setShowSplash] = useState(true);
   const [activeTab, setActiveTab] = useState<TabName>('home');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [activeSectionShell, setActiveSectionShell] = useState<{ title: string; subtitle: string } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
@@ -87,6 +93,20 @@ function MainAppShell() {
     return <OnboardingFlow onSuccess={() => setActiveTab('home')} />;
   }
 
+  // Dedicated Product Page (Hides bottom menu completely)
+  if (selectedProduct) {
+    return (
+      <ProductScreen
+        product={selectedProduct}
+        onBack={() => setSelectedProduct(null)}
+        onNavigateToCart={() => {
+          setSelectedProduct(null);
+          setActiveTab('cart');
+        }}
+      />
+    );
+  }
+
   if (profileOpen) {
     return (
       <ProfileScreen
@@ -124,6 +144,47 @@ function MainAppShell() {
     );
   }
 
+  if (activeSectionShell) {
+    return (
+      <ShellSectionScreen
+        title={activeSectionShell.title}
+        subtitle={activeSectionShell.subtitle}
+        onBack={() => setActiveSectionShell(null)}
+      />
+    );
+  }
+
+  const handleNavigateToSection = (sectionKey: string) => {
+    switch (sectionKey) {
+      case 'grocery':
+        setActiveSectionShell({
+          title: 'Grocery & Daily Essentials',
+          subtitle: 'Fresh atta, dal, spices, dairy, produce & cooking essentials.',
+        });
+        break;
+      case 'stationery':
+        setActiveSectionShell({
+          title: 'Stationery & Office Supplies',
+          subtitle: 'Notebooks, pens, registers, art supplies & school stationery.',
+        });
+        break;
+      case 'tech':
+        setActiveSectionShell({
+          title: 'Tech & Electronics',
+          subtitle: 'Fast chargers, cables, earbuds, batteries & mobile accessories.',
+        });
+        break;
+      case 'sports':
+        setActiveSectionShell({
+          title: 'Sports & Fitness',
+          subtitle: 'Footballs, shuttlecocks, gym accessories & fitness gear.',
+        });
+        break;
+      default:
+        break;
+    }
+  };
+
   const renderTabContent = () => {
     switch (activeTab) {
       case 'home':
@@ -136,9 +197,14 @@ function MainAppShell() {
             onNavigateToSearch={() => setSearchOpen(true)}
             onNavigateToProfile={() => setProfileOpen(true)}
             onOpenAddressSelector={() => setAddressModalVisible(true)}
+            onNavigateToFood={() => setActiveTab('food')}
+            onNavigateToSection={handleNavigateToSection}
+            onSelectProduct={(prod) => setSelectedProduct(prod)}
             onScroll={handleScroll}
           />
         );
+      case 'food':
+        return <FoodScreen onBack={() => setActiveTab('home')} />;
       case 'categories':
         return <CategoriesTabScreen initialCategoryId={selectedCategoryId} />;
       case 'cart':
@@ -154,11 +220,14 @@ function MainAppShell() {
     }
   };
 
+  // Hide bottom menu completely on Cart Page
+  const showBottomNav = activeTab !== 'cart';
+
   return (
     <View style={styles.container}>
       <View style={styles.tabContent}>{renderTabContent()}</View>
 
-      {activeTab !== 'cart' && (
+      {showBottomNav && (
         <FloatingCartBar
           onPress={() => setActiveTab('cart')}
           translateY={dockAnim}
@@ -166,24 +235,26 @@ function MainAppShell() {
         />
       )}
 
-      <BottomNavBar
-        currentTab={activeTab}
-        translateY={dockAnim}
-        onSelectTab={(tab) => {
-          if (tab !== 'categories') {
-            setSelectedCategoryId('');
-          }
-          setActiveTab(tab);
-          if (isDockHidden.current) {
-            isDockHidden.current = false;
-            Animated.timing(dockAnim, {
-              toValue: 0,
-              duration: 200,
-              useNativeDriver: true,
-            }).start();
-          }
-        }}
-      />
+      {showBottomNav && (
+        <BottomNavBar
+          currentTab={activeTab}
+          translateY={dockAnim}
+          onSelectTab={(tab) => {
+            if (tab !== 'categories') {
+              setSelectedCategoryId('');
+            }
+            setActiveTab(tab);
+            if (isDockHidden.current) {
+              isDockHidden.current = false;
+              Animated.timing(dockAnim, {
+                toValue: 0,
+                duration: 200,
+                useNativeDriver: true,
+              }).start();
+            }
+          }}
+        />
+      )}
 
       <AddressSelectorModal
         visible={addressModalVisible}

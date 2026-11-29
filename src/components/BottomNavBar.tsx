@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
-import { Home, LayoutGrid, ShoppingCart } from 'lucide-react-native';
+import { Home, UtensilsCrossed, LayoutGrid, ShoppingCart } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { useCart } from '../context/CartContext';
 
-export type TabName = 'home' | 'categories' | 'cart';
+export type TabName = 'home' | 'food' | 'categories' | 'cart';
 
 interface BottomNavBarProps {
   currentTab: TabName;
@@ -25,6 +25,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
 
   const tabs: { key: TabName; label: string; icon: React.FC<any> }[] = [
     { key: 'home', label: 'Home', icon: Home },
+    { key: 'food', label: 'Food', icon: UtensilsCrossed },
     { key: 'categories', label: 'Categories', icon: LayoutGrid },
     { key: 'cart', label: 'Cart', icon: ShoppingCart },
   ];
@@ -94,13 +95,13 @@ const styles = StyleSheet.create({
   },
   dockContainer: {
     width: '100%',
-    maxWidth: 320,
+    maxWidth: 340,
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 28,
-    paddingVertical: 10,
+    paddingVertical: 9,
     paddingHorizontal: 8,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 6 },
@@ -114,7 +115,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     borderRadius: 20,
   },
   tabButtonActive: {

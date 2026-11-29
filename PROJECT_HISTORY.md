@@ -117,3 +117,28 @@
 - **TypeScript:** `npx tsc --noEmit` compiles cleanly with **0 errors**.
 - **Vector Icons:** 100% clean vector icons (`lucide-react-native`, `react-native-svg`), 0 UI emojis.
 - **Repository:** Synchronized on branch `main` at `https://github.com/sidd2083/gozi-consumer-app`.
+
+---
+
+## 10. Master Overhaul & Hardening (2026-11-29)
+
+### 1. Header Typography & Branding
+- **Logo Mark Removed from Header**: Replaced with clean, bold text **`GOZI`** in **ALL CAPS**.
+- **Delivery Time Format**: Explicitly formats dynamic delivery ETA with the full word **`minutes`** (e.g. `14 minutes`, never abbreviated to "mins").
+- **Top-to-Bottom Fade Gradient**: Header starts with Gozii teal-green `#27A98C` and fades downward smoothly into clean `#FFFFFF`.
+
+### 2. Side-Scrolling Quick Filter Chips
+- Added horizontal scrolling chip bar directly beneath the search bar starting with **`All`**, **`Grocery`**, **`Food`**, **`Stationery`**, **`Tech`**, **`Sports`**.
+- Selection dynamically navigates to dedicated section feeds or shell pages.
+
+### 3. Hierarchy Restructuring: Restaurants & Food 2nd
+- Section hierarchy restructured: **Restaurants / Food** (`Food`) placed **2nd** near the top of the Home feed with a spotlight card.
+- Clean shell screens provisioned for `Food`, `Grocery`, `Stationery`, `Tech`, and `Sports`.
+
+### 4. Dedicated Product Page & Bottom Navigation Rules
+- Implemented dedicated full-screen `ProductScreen.tsx` with top-left back arrow (`ArrowLeft`), image presentation, pricing details, quality assurance guarantee, and bottom sticky cart control.
+- Bottom dock menu (`BottomNavBar`) updated with a **`Food`** option (`UtensilsCrossed` icon).
+- **Strict Navigation Rule Enforced**: Bottom menu is **hidden completely** on both **Product Page** and **Cart Page**.
+
+### 5. Category Card Display Rule
+- When an image has not been uploaded to a category in Firestore/Admin, the tile renders as a crisp **white surface** (`#FFFFFF`) with bold readable dark text, with zero temporary placeholder icons or random stock images.

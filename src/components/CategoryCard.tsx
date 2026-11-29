@@ -32,7 +32,7 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({ category, onPress })
       onPress={onPress}
       style={[styles.tileWrapper, { width: TILE_WIDTH }]}
     >
-      <View style={styles.imageBox}>
+      <View style={[styles.imageBox, !hasImage && styles.noImageBox]}>
         {hasImage ? (
           <Image
             source={{ uri: category.imageUrl }}
@@ -41,17 +41,19 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({ category, onPress })
             onError={() => setImgFailed(true)}
           />
         ) : (
-          <View style={styles.placeholderContainer}>
-            <View style={styles.placeholderCircle}>
-              <ShoppingBag size={20} color={colors.brandGreen} strokeWidth={2.4} />
-            </View>
+          <View style={styles.cleanNameContainer}>
+            <Text numberOfLines={3} style={styles.innerCategoryName}>
+              {category.name}
+            </Text>
           </View>
         )}
       </View>
 
-      <Text numberOfLines={2} style={styles.categoryName}>
-        {category.name}
-      </Text>
+      {hasImage && (
+        <Text numberOfLines={2} style={styles.categoryName}>
+          {category.name}
+        </Text>
+      )}
     </TouchableOpacity>
   );
 };
@@ -78,23 +80,27 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  categoryImage: {
-    width: '90%',
-    height: '90%',
+  noImageBox: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+    padding: 8,
   },
-  placeholderContainer: {
+  cleanNameContainer: {
     width: '100%',
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  placeholderCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.brandGreenLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  innerCategoryName: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0F172A',
+    textAlign: 'center',
+    lineHeight: 14,
+  },
+  categoryImage: {
+    width: '90%',
+    height: '90%',
   },
   categoryName: {
     marginTop: 6,
@@ -103,7 +109,6 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     textAlign: 'center',
     lineHeight: 14,
-    height: 28,
-    letterSpacing: -0.2,
+    minHeight: 28,
   },
 });

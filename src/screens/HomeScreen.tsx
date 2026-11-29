@@ -11,16 +11,14 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
-import { ChevronDown, User, Zap } from 'lucide-react-native';
+import { ChevronDown, User, Zap, UtensilsCrossed, ChevronRight, Sparkles } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { useApp } from '../context/AppContext';
 import { FadeHeaderGradient } from '../components/FadeHeaderGradient';
 import { AnimatedSearchBar } from '../components/AnimatedSearchBar';
 import { CategoryCard } from '../components/CategoryCard';
 import { ProductCard3Col } from '../components/ProductCard3Col';
-import { ProductDetailModal } from '../components/ProductDetailModal';
 import { SmartLoader } from '../components/SmartLoader';
-import { GoziLogo } from '../components/GoziLogo';
 import { subscribeCategories, subscribeProducts } from '../services/dataService';
 import { calculateDeliveryEta } from '../utils/geo';
 import { Category, Product, DepartmentName } from '../types';
@@ -30,19 +28,27 @@ interface HomeScreenProps {
   onNavigateToSearch: () => void;
   onNavigateToProfile: () => void;
   onOpenAddressSelector: () => void;
+  onNavigateToFood: () => void;
+  onNavigateToSection: (sectionKey: string) => void;
+  onSelectProduct: (product: Product) => void;
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SCREEN_PADDING = 12;
-
-// 3-column product grid math:
-// Available width = SCREEN_WIDTH - (SCREEN_PADDING * 2) = SCREEN_WIDTH - 24
-// 2 gaps between 3 columns of 8px = 16px
-// Product card width = Math.floor((SCREEN_WIDTH - 24 - 16) / 3)
 const PROD_CARD_WIDTH = Math.floor((SCREEN_WIDTH - 40) / 3);
 
-const SECTION_ORDER: { dept: DepartmentName; label: string }[] = [
+// Horizontal Quick Filter Chips
+const QUICK_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'grocery', label: 'Grocery' },
+  { id: 'food', label: 'Food' },
+  { id: 'stationery', label: 'Stationery' },
+  { id: 'tech', label: 'Tech' },
+  { id: 'sports', label: 'Sports' },
+];
+
+const MAIN_SECTIONS: { dept: DepartmentName; label: string }[] = [
   { dept: 'Grocery & Kitchen', label: 'Grocery & Kitchen' },
   { dept: 'Snacks & Drinks', label: 'Snacks & Drinks' },
   { dept: 'Liquors & Smokes', label: 'Liquors & Smokes' },
@@ -61,12 +67,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateToSearch,
   onNavigateToProfile,
   onOpenAddressSelector,
+  onNavigateToFood,
+  onNavigateToSection,
+  onSelectProduct,
   onScroll,
 }) => {
-  const { user, activeAddress } = useApp();
+  const { activeAddress } = useApp();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [activeFilter, setActiveFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
 
@@ -107,10 +116,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [products]
   );
 
+  const handleFilterPress = (filterId: string) => {
+    setActiveFilter(filterId);
+    if (filterId === 'food') {
+      onNavigateToFood();
+    } else if (filterId !== 'all') {
+      onNavigateToSection(filterId);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
-      <FadeHeaderGradient height={220} />
+      <FadeHeaderGradient height={240} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -125,13 +143,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         }
         contentContainerStyle={styles.scrollContent}
       >
-        {/* Blinkit-Style Top Header */}
+        {/* Top Header */}
         <View style={styles.header}>
-          {/* Row 1: Brand & Profile */}
+          {/* Row 1: GOZI (ALL CAPS, bold, no logo mark) + Profile Avatar */}
           <View style={styles.topBrandRow}>
-            <View style={styles.brandBadge}>
-              <GoziLogo size={28} />
-              <Text style={styles.brandTitleSmall}>gozii</Text>
+            <View>
+              <Text style={styles.brandTitleHeader}>GOZI</Text>
+              {/* Row 2: Delivery Time with full word "minutes" */}
+              <View style={styles.deliveryTimeRow}>
+                <Text style={styles.bigDeliveryMinutes}>{eta.label}</Text>
+                <View style={styles.lightningPill}>
+                  <Zap size={11} color="#FFFFFF" strokeWidth={3} />
+                  <Text style={styles.lightningText}>LIGHTNING FAST</Text>
+                </View>
+              </View>
             </View>
 
             <TouchableOpacity
@@ -143,16 +168,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Row 2: HUGE Blinkit Delivery Time */}
-          <View style={styles.bigEtaContainer}>
-            <Text style={styles.bigEtaNumber}>{eta.label}</Text>
-            <View style={styles.lightningPill}>
-              <Zap size={14} color="#FFFFFF" strokeWidth={3} />
-              <Text style={styles.lightningText}>LIGHTNING FAST</Text>
-            </View>
-          </View>
-
-          {/* Row 3: Exact Location Dropdown (No Plus Codes / No c2cr) */}
+          {/* Location Dropdown (Filtered clean address, no plus codes) */}
           <TouchableOpacity
             activeOpacity={0.8}
             style={styles.addressBar}
@@ -169,12 +185,90 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </View>
           </TouchableOpacity>
 
-          {/* Row 4: Search Bar */}
+          {/* Search Bar */}
           <AnimatedSearchBar onPress={onNavigateToSearch} />
+
+          {/* Horizontal Quick Filter Chips: All, Grocery, Food, Stationery, Tech, Sports */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterChipScroll}
+          >
+            {QUICK_FILTERS.map((chip) => {
+              const isSelected = activeFilter === chip.id;
+              return (
+                <TouchableOpacity
+                  key={chip.id}
+                  activeOpacity={0.75}
+                  onPress={() => handleFilterPress(chip.id)}
+                  style={[
+                    styles.filterChip,
+                    isSelected && styles.filterChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      isSelected && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {chip.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
-        {/* Main Sections with 4-per-row Categories (Blinkit Size with Images) */}
-        {SECTION_ORDER.map((section) => {
+        {/* 1st Position: Grocery & Kitchen Essentials */}
+        {(() => {
+          const firstSection = MAIN_SECTIONS[0];
+          const sectionCats = getDeptCategories(firstSection.dept);
+          if (sectionCats.length === 0) return null;
+          return (
+            <View key={firstSection.dept} style={styles.sectionBlock}>
+              <Text style={styles.sectionHeading}>{firstSection.label}</Text>
+              <View style={styles.catGrid}>
+                {sectionCats.map((cat) => (
+                  <CategoryCard
+                    key={cat.id}
+                    category={cat}
+                    onPress={() => onNavigateToCategory(cat.id)}
+                  />
+                ))}
+              </View>
+            </View>
+          );
+        })()}
+
+        {/* 2nd Position in Hierarchy: RESTAURANTS / FOOD */}
+        <View style={styles.foodSectionBlock}>
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.foodSpotlightCard}
+            onPress={onNavigateToFood}
+          >
+            <View style={styles.foodIconWrap}>
+              <UtensilsCrossed size={26} color="#FFFFFF" strokeWidth={2.4} />
+            </View>
+            <View style={styles.foodCardText}>
+              <View style={styles.foodHeaderRow}>
+                <Text style={styles.foodCardTitle}>Restaurants & Food</Text>
+                <View style={styles.foodNewBadge}>
+                  <Sparkles size={11} color="#C2410C" />
+                  <Text style={styles.foodNewText}>NEW</Text>
+                </View>
+              </View>
+              <Text style={styles.foodCardSubtitle}>
+                Hot meals, momos, pizzas & fresh kitchen orders
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.brandGreenDark} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Subsequent Main Sections with 4-per-row Categories */}
+        {MAIN_SECTIONS.slice(1).map((section) => {
           const sectionCats = getDeptCategories(section.dept);
           if (sectionCats.length === 0) return null;
           return (
@@ -205,7 +299,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <ProductCard3Col
                     key={prod.id}
                     product={prod}
-                    onPress={() => setSelectedProduct(prod)}
+                    onPress={() => onSelectProduct(prod)}
                     width={PROD_CARD_WIDTH}
                   />
                 ))}
@@ -223,7 +317,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <ProductCard3Col
                   key={prod.id}
                   product={prod}
-                  onPress={() => setSelectedProduct(prod)}
+                  onPress={() => onSelectProduct(prod)}
                   width={PROD_CARD_WIDTH}
                 />
               ))}
@@ -236,13 +330,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Smart Loader */}
       <SmartLoader loading={initialLoading} />
-
-      {/* Product Detail Modal */}
-      <ProductDetailModal
-        product={selectedProduct}
-        visible={!!selectedProduct}
-        onClose={() => setSelectedProduct(null)}
-      />
     </View>
   );
 };
@@ -258,25 +345,47 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: SCREEN_PADDING,
     paddingTop: 50,
-    paddingBottom: 8,
+    paddingBottom: 4,
     zIndex: 1,
   },
   topBrandRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 8,
   },
-  brandBadge: {
+  brandTitleHeader: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: 0.5,
+  },
+  deliveryTimeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+    marginTop: 2,
   },
-  brandTitleSmall: {
-    fontSize: 18,
+  bigDeliveryMinutes: {
+    fontSize: 28,
     fontWeight: '900',
     color: colors.brandGreenDark,
-    letterSpacing: -0.3,
+    letterSpacing: -0.5,
+  },
+  lightningPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.brandGreen,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 8,
+    gap: 4,
+  },
+  lightningText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.3,
   },
   avatarButton: {
     width: 38,
@@ -293,36 +402,9 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 2,
   },
-  bigEtaContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  bigEtaNumber: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: colors.textPrimary,
-    letterSpacing: -0.8,
-    lineHeight: 36,
-  },
-  lightningPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.brandGreen,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    gap: 4,
-  },
-  lightningText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.3,
-  },
   addressBar: {
-    marginBottom: 12,
+    marginBottom: 10,
+    marginTop: 2,
   },
   addressMeta: {
     width: '100%',
@@ -346,9 +428,97 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     maxWidth: '92%',
   },
+  filterChipScroll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  filterChipActive: {
+    backgroundColor: colors.brandGreen,
+    borderColor: colors.brandGreen,
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  filterChipTextActive: {
+    color: '#FFFFFF',
+  },
+  foodSectionBlock: {
+    paddingHorizontal: SCREEN_PADDING,
+    marginTop: 14,
+  },
+  foodSpotlightCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
+    borderRadius: 20,
+    padding: 14,
+    shadowColor: colors.brandGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  foodIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.brandGreen,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  foodCardText: {
+    flex: 1,
+  },
+  foodHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  foodCardTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  foodNewBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  foodNewText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#C2410C',
+  },
+  foodCardSubtitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#047857',
+    marginTop: 2,
+  },
   sectionBlock: {
     paddingHorizontal: SCREEN_PADDING,
-    marginTop: 20,
+    marginTop: 18,
   },
   sectionHeading: {
     fontSize: 17,
