@@ -25,6 +25,7 @@ import { colors } from '../constants/theme';
 import { useCart } from '../context/CartContext';
 import { useApp } from '../context/AppContext';
 import { placeOrder } from '../services/dataService';
+import { toSafeNumber, toSafePositiveInt } from '../utils/numberUtils';
 
 interface CartScreenProps {
   onBack: () => void;
@@ -41,9 +42,10 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const { user, activeAddress, appConfig } = useApp();
   const [placingOrder, setPlacingOrder] = useState(false);
 
-  // Delivery fee dynamically from Firestore settings/appConfig
-  const deliveryFee = appConfig.deliveryFee;
-  const grandTotal = itemTotal + deliveryFee;
+  // Delivery fee dynamically from Firestore settings/appConfig (NaN-safe)
+  const safeItemTotal = toSafeNumber(itemTotal, 0);
+  const deliveryFee = toSafeNumber(appConfig.deliveryFee, 0);
+  const grandTotal = safeItemTotal + deliveryFee;
 
   const handlePlaceOrder = async () => {
     if (!activeAddress) {
@@ -63,37 +65,40 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         deliveryAddress: {
           fullAddress: activeAddress.fullAddress,
           landmark: activeAddress.landmark,
-          lat: activeAddress.lat,
-          lng: activeAddress.lng,
+          lat: toSafeNumber(activeAddress.lat, 27.4287),
+          lng: toSafeNumber(activeAddress.lng, 85.0331),
         },
         items: items.map((i) => ({
           productId: i.product.id,
           name: i.product.name,
           unit: i.product.unit,
-          price: i.product.sellingPrice,
-          qty: i.quantity,
-          imageUrl: i.product.images[0],
+          price: toSafeNumber(i.product.sellingPrice, 0),
+          qty: toSafePositiveInt(i.quantity, 1),
+          imageUrl: i.product.images?.[0] || '',
+          categoryId: i.product.categoryId,
         })),
         bill: {
-          itemTotal,
+          itemTotal: safeItemTotal,
           deliveryFee,
           grandTotal,
         },
         paymentMethod: 'COD',
-        status: 'placed',
+        status: 'pending',
         riderId: null,
         riderDetails: null,
         storeId: 'store-hetauda-main',
       });
 
-      // Clear the cart upon successful placement
       clearCart();
-      setPlacingOrder(false);
       onOrderPlaced(newOrderId);
-    } catch (error) {
-      setPlacingOrder(false);
-      Alert.alert('Order Error', 'Failed to place order. Please try again.');
+    } catch (error: any) {
+      Alert.alert(
+        'Unable to Place Order',
+        error?.message || 'Failed to place order. Please check item availability and try again.'
+      );
       console.error(error);
+    } finally {
+      setPlacingOrder(false);
     }
   };
 
@@ -169,7 +174,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                 </Text>
                 <Text style={styles.itemUnit}>{product.unit}</Text>
                 <Text style={styles.itemPrice}>
-                  Rs. {product.sellingPrice * quantity}
+                  Rs. {toSafeNumber(product.sellingPrice, 0) * toSafePositiveInt(quantity, 1)}
                 </Text>
               </View>
 
@@ -230,7 +235,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
           <View style={styles.billRow}>
             <Text style={styles.billLabel}>Item Total</Text>
-            <Text style={styles.billVal}>Rs. {itemTotal}</Text>
+            <Text style={styles.billVal}>Rs. {safeItemTotal}</Text>
           </View>
 
           <View style={styles.billRow}>

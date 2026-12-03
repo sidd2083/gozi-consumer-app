@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
-import { Home, UtensilsCrossed, LayoutGrid, ShoppingCart } from 'lucide-react-native';
+import { Home, Clock, LayoutGrid, ShoppingCart } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { useCart } from '../context/CartContext';
 
-export type TabName = 'home' | 'food' | 'categories' | 'cart';
+export type TabName = 'home' | 'categories' | 'orders' | 'cart';
 
 interface BottomNavBarProps {
   currentTab: TabName;
@@ -25,8 +25,8 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
 
   const tabs: { key: TabName; label: string; icon: React.FC<any> }[] = [
     { key: 'home', label: 'Home', icon: Home },
-    { key: 'food', label: 'Food', icon: UtensilsCrossed },
     { key: 'categories', label: 'Categories', icon: LayoutGrid },
+    { key: 'orders', label: 'Orders', icon: Clock },
     { key: 'cart', label: 'Cart', icon: ShoppingCart },
   ];
 

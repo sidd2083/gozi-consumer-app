@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,6 +6,8 @@ import {
   Animated,
   NativeSyntheticEvent,
   NativeScrollEvent,
+  BackHandler,
+  Platform,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppContextProvider, useApp } from './src/context/AppContext';
@@ -14,12 +16,12 @@ import { SplashScreen } from './src/screens/SplashScreen';
 import { OnboardingFlow } from './src/screens/OnboardingFlow';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { CategoriesTabScreen } from './src/screens/CategoriesTabScreen';
+import { OrdersTabScreen } from './src/screens/OrdersTabScreen';
 import { CartScreen } from './src/screens/CartScreen';
 import { SearchScreen } from './src/screens/SearchScreen';
 import { OrderTrackingScreen } from './src/screens/OrderTrackingScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { ProductScreen } from './src/screens/ProductScreen';
-import { FoodScreen } from './src/screens/FoodScreen';
 import { ShellSectionScreen } from './src/screens/ShellSectionScreen';
 import { AddressSelectorModal } from './src/components/AddressSelectorModal';
 import { BottomNavBar, TabName } from './src/components/BottomNavBar';
@@ -39,6 +41,74 @@ function MainAppShell() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
+
+  // Step-by-step Back Navigation (Android Hardware Back + Web popstate)
+  const handleStepBack = (): boolean => {
+    if (addressModalVisible) {
+      setAddressModalVisible(false);
+      return true;
+    }
+    if (selectedProduct) {
+      setSelectedProduct(null);
+      return true;
+    }
+    if (profileOpen) {
+      setProfileOpen(false);
+      return true;
+    }
+    if (searchOpen) {
+      setSearchOpen(false);
+      return true;
+    }
+    if (trackingOrderId) {
+      setTrackingOrderId(null);
+      return true;
+    }
+    if (activeSectionShell) {
+      setActiveSectionShell(null);
+      return true;
+    }
+    if (activeTab !== 'home') {
+      setActiveTab('home');
+      return true;
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', handleStepBack);
+    return () => sub.remove();
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const hasOverlay =
+      addressModalVisible ||
+      !!selectedProduct ||
+      profileOpen ||
+      searchOpen ||
+      !!trackingOrderId ||
+      !!activeSectionShell ||
+      activeTab !== 'home';
+
+    if (hasOverlay) {
+      window.history.pushState({ goziNav: true }, '');
+    }
+
+    const onPopState = () => {
+      handleStepBack();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [
+    addressModalVisible,
+    selectedProduct,
+    profileOpen,
+    searchOpen,
+    trackingOrderId,
+    activeSectionShell,
+    activeTab,
+  ]);
 
   // Scroll Reactive Dock Animation (Zepto Style)
   const dockAnim = useRef(new Animated.Value(0)).current;
@@ -180,6 +250,12 @@ function MainAppShell() {
           subtitle: 'Footballs, shuttlecocks, gym accessories & fitness gear.',
         });
         break;
+      case 'essentials':
+        setActiveSectionShell({
+          title: 'Daily Essentials',
+          subtitle: 'Cleaning, hygiene, personal care & everyday home essentials.',
+        });
+        break;
       default:
         break;
     }
@@ -197,14 +273,19 @@ function MainAppShell() {
             onNavigateToSearch={() => setSearchOpen(true)}
             onNavigateToProfile={() => setProfileOpen(true)}
             onOpenAddressSelector={() => setAddressModalVisible(true)}
-            onNavigateToFood={() => setActiveTab('food')}
+            onNavigateToTracking={(orderId) => setTrackingOrderId(orderId)}
             onNavigateToSection={handleNavigateToSection}
             onSelectProduct={(prod) => setSelectedProduct(prod)}
             onScroll={handleScroll}
           />
         );
-      case 'food':
-        return <FoodScreen onBack={() => setActiveTab('home')} />;
+      case 'orders':
+        return (
+          <OrdersTabScreen
+            onNavigateToTracking={(orderId) => setTrackingOrderId(orderId)}
+            onExploreProducts={() => setActiveTab('home')}
+          />
+        );
       case 'categories':
         return (
           <CategoriesTabScreen

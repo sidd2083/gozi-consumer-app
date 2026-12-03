@@ -77,15 +77,78 @@ export interface CartItem {
   quantity: number;
 }
 
-export type OrderStatus = 'placed' | 'packing' | 'handover' | 'reached' | 'delivered' | 'cancelled';
+export type OrderStatus =
+  | 'pending'
+  | 'queued_for_rider'
+  | 'ready_to_deliver'
+  | 'handover'
+  | 'on_the_way'
+  | 'reached'
+  | 'delivered'
+  | 'cancelled'
+  | 'placed'
+  | 'packing';
+
+export interface ShopStockEntry {
+  inStock: boolean;
+  stockCount: number;
+  priceOverride?: number | null;
+  updatedAt?: string;
+}
+
+export interface Shop {
+  id: string;
+  shopNumber?: string;
+  name: string;
+  ownerName: string;
+  phone: string;
+  openTime: string;
+  closeTime: string;
+  isOpen: boolean;
+  isActive: boolean;
+  latitude: number;
+  longitude: number;
+  address: string;
+  landmark?: string;
+  assignedCategories: string[];
+  assignedProductIds: string[];
+  shopStock: Record<string, ShopStockEntry>;
+  platformFeePercent: number;
+  platformFeeFlat?: number;
+}
+
+export interface PickupStop {
+  stopOrder: number;
+  shopId: string;
+  shopName: string;
+  address: string;
+  lat: number;
+  lng: number;
+  phone?: string;
+  items: Array<{
+    productId: string;
+    name: string;
+    qty: number;
+    unitPrice: number;
+  }>;
+  subtotal: number;
+  platformFee: number;
+  shopPayout: number;
+  pickedUp?: boolean;
+}
 
 export interface OrderItem {
   productId: string;
   name: string;
   unit: string;
   price: number;
+  costPrice?: number;
   qty: number;
   imageUrl: string;
+  categoryId?: string;
+  categoryName?: string;
+  shopId?: string;
+  shopName?: string;
 }
 
 export interface OrderBill {
@@ -95,11 +158,13 @@ export interface OrderBill {
 }
 
 export interface RiderDetails {
+  id?: string;
   name: string;
   phone: string;
-  photoUrl: string;
-  lat: number;
-  lng: number;
+  vehicleNumber?: string;
+  photoUrl?: string;
+  lat?: number;
+  lng?: number;
 }
 
 export interface Order {
@@ -120,10 +185,16 @@ export interface Order {
   status: OrderStatus;
   rider?: RiderDetails;
   riderId?: string | null;
+  riderName?: string | null;
+  riderPhone?: string | null;
   riderDetails?: RiderDetails | null;
   paymentMethod?: string;
   storeId?: string;
+  shopIds?: string[];
+  pickupStops?: PickupStop[];
+  platformFeeTotal?: number;
   deliveryEtaMinutes?: number;
+  cancelReason?: string;
   createdAt: string;
   updatedAt: string;
 }

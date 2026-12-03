@@ -9,11 +9,13 @@ import {
   StatusBar,
   useWindowDimensions,
   SafeAreaView,
+  Platform,
 } from 'react-native';
 import { ArrowLeft, Minus, Plus, ShieldCheck, Clock, Package } from 'lucide-react-native';
 import { Product } from '../types';
 import { colors } from '../constants/theme';
 import { useCart } from '../context/CartContext';
+import { toSafeNumber, toSafePositiveInt } from '../utils/numberUtils';
 
 interface ProductScreenProps {
   product: Product;
@@ -28,8 +30,10 @@ export const ProductScreen: React.FC<ProductScreenProps> = ({
 }) => {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { getItemQuantity, addToCart, removeFromCart } = useCart();
-  const quantity = getItemQuantity(product.id);
-  const hasDiscount = (product.mrp ?? 0) > (product.sellingPrice ?? 0);
+  const quantity = toSafePositiveInt(getItemQuantity(product.id), 0);
+  const safeMrp = toSafeNumber(product.mrp, 0);
+  const safeSellingPrice = toSafeNumber(product.sellingPrice, 0);
+  const hasDiscount = safeMrp > safeSellingPrice && safeMrp > 0;
   const primaryImage = product.images && product.images.length > 0 ? product.images[0] : null;
 
   // Responsive image stage height
@@ -98,9 +102,9 @@ export const ProductScreen: React.FC<ProductScreenProps> = ({
 
           {/* Pricing */}
           <View style={styles.priceContainer}>
-            <Text style={styles.sellingPrice}>Rs. {product.sellingPrice}</Text>
+            <Text style={styles.sellingPrice}>Rs. {safeSellingPrice}</Text>
             {hasDiscount && (
-              <Text style={styles.mrpPrice}>MRP Rs. {product.mrp}</Text>
+              <Text style={styles.mrpPrice}>MRP Rs. {safeMrp}</Text>
             )}
             <Text style={styles.taxInclusive}>(Inclusive of all taxes)</Text>
           </View>
@@ -137,7 +141,7 @@ export const ProductScreen: React.FC<ProductScreenProps> = ({
         <View style={styles.bottomPriceWrap}>
           <Text style={styles.bottomPriceLabel}>Total Price</Text>
           <Text style={styles.bottomPriceValue}>
-            Rs. {product.sellingPrice * (quantity > 0 ? quantity : 1)}
+            Rs. {safeSellingPrice * (quantity > 0 ? quantity : 1)}
           </Text>
         </View>
 
@@ -177,6 +181,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#FFFFFF',
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 0,
   },
   topBar: {
     flexDirection: 'row',

@@ -8,16 +8,19 @@ import {
   where, 
   orderBy,
   getDocs,
-  getDoc
+  getDoc,
+  runTransaction
 } from 'firebase/firestore';
 import { db, isFirebaseConnected } from './firebase';
+import { calculateDistanceKm, DARK_STORE_COORDS } from '../utils/geo';
+import { toSafeNumber, toSafePositiveInt } from '../utils/numberUtils';
 import { 
   INITIAL_APP_CONFIG, 
   INITIAL_CATEGORIES, 
   INITIAL_PRODUCTS, 
   INITIAL_USER 
 } from '../mock/mockData';
-import { Category, Product, AppConfig, Order, UserProfile, OrderStatus, DepartmentName } from '../types';
+import { Category, Product, AppConfig, Order, UserProfile, OrderStatus, DepartmentName, Shop, PickupStop } from '../types';
 
 const STORAGE_KEY_CATEGORIES = '@gozii_catalog_categories';
 const STORAGE_KEY_PRODUCTS = '@gozii_catalog_products';
@@ -264,31 +267,351 @@ export function subscribeProducts(
 }
 
 /**
- * Place a new Order
+ * Place a new Order using Firestore runTransaction:
+ * 1. Reads live master products & open partner shops inside runTransaction
+ * 2. Validates stock & authoritative prices, atomically decrements stock
+ * 3. Prioritizes single closest shop or builds ordered pickupStops under 1 Order ID & 1 delivery fee
+ * 4. Locks closest available rider inside transaction, or queues as queued_for_rider
  */
 export async function placeOrder(orderData: Omit<Order, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
   const orderId = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
   const now = new Date().toISOString();
+
+  if (isFirebaseConnected && db) {
+    const custLat = toSafeNumber(orderData.deliveryAddress?.lat, DARK_STORE_COORDS.lat);
+    const custLng = toSafeNumber(orderData.deliveryAddress?.lng, DARK_STORE_COORDS.lng);
+    const deliveryFee = toSafeNumber(orderData.bill?.deliveryFee, 0);
+
+    // Pre-fetch shop and rider candidate IDs so we can tx.get() them inside runTransaction
+    const [shopsListSnap, ridersListSnap] = await Promise.all([
+      getDocs(collection(db, 'shops')),
+      getDocs(collection(db, 'riders')),
+    ]);
+
+    const candidateShopIds = shopsListSnap.docs.map((d) => d.id);
+    const candidateRiderIds = ridersListSnap.docs
+      .filter((d) => {
+        const r = d.data();
+        return r.isActive !== false && r.status === 'online' && !r.currentOrderId;
+      })
+      .map((d) => d.id);
+
+    await runTransaction(db, async (tx) => {
+      // 1. Live-read all master products in cart
+      const itemProductIds = Array.from(
+        new Set(orderData.items.map((i) => i.productId).filter(Boolean))
+      );
+      const productSnaps = await Promise.all(
+        itemProductIds.map((pid) => tx.get(doc(db!, 'products', pid)))
+      );
+      const liveProducts = new Map<string, Product>();
+      for (const snap of productSnaps) {
+        if (snap.exists()) {
+          liveProducts.set(snap.id, { id: snap.id, ...(snap.data() as any) } as Product);
+        }
+      }
+
+      // 2. Live-read all candidate shops
+      const shopSnaps = await Promise.all(
+        candidateShopIds.map((sid) => tx.get(doc(db!, 'shops', sid)))
+      );
+      const openShops = shopSnaps
+        .filter((s) => s.exists())
+        .map((s) => ({ id: s.id, ...(s.data() as Omit<Shop, 'id'>) } as Shop))
+        .filter((s) => s.isActive !== false && s.isOpen !== false)
+        .map((s) => ({
+          shop: s,
+          distKm: calculateDistanceKm(custLat, custLng, s.latitude, s.longitude),
+        }))
+        .sort((a, b) => a.distKm - b.distKm);
+
+      // 3. Live-read candidate riders and sort by distance to customer/hub
+      const riderSnaps = await Promise.all(
+        candidateRiderIds.map((rid) => tx.get(doc(db!, 'riders', rid)))
+      );
+      const availableRiders = riderSnaps
+        .filter((r) => r.exists())
+        .map((r) => ({ id: r.id, ...(r.data() as any) }))
+        .filter((r) => r.isActive !== false && r.status === 'online' && !r.currentOrderId)
+        .sort((a, b) => {
+          const dA = calculateDistanceKm(
+            custLat,
+            custLng,
+            toSafeNumber(a.lat, DARK_STORE_COORDS.lat),
+            toSafeNumber(a.lng, DARK_STORE_COORDS.lng)
+          );
+          const dB = calculateDistanceKm(
+            custLat,
+            custLng,
+            toSafeNumber(b.lat, DARK_STORE_COORDS.lat),
+            toSafeNumber(b.lng, DARK_STORE_COORDS.lng)
+          );
+          return dA - dB;
+        });
+
+      // Helper: check if shop carries a product with enough stock
+      const shopCarriesItem = (shop: Shop, prod: Product, neededQty: number) => {
+        const catMatch = (shop.assignedCategories || []).includes(prod.categoryId);
+        const prodMatch = (shop.assignedProductIds || []).includes(prod.id);
+        if (!catMatch && !prodMatch) return { ok: false, price: toSafeNumber(prod.sellingPrice, 0) };
+
+        const entry = shop.shopStock?.[prod.id];
+        if (entry) {
+          const inStock = entry.inStock !== false && toSafePositiveInt(entry.stockCount, 0) >= neededQty;
+          const unitPrice =
+            entry.priceOverride != null && toSafeNumber(entry.priceOverride, 0) > 0
+              ? toSafeNumber(entry.priceOverride, 0)
+              : toSafeNumber(prod.sellingPrice, 0);
+          return { ok: inStock, price: unitPrice };
+        }
+        // Assigned via category without explicit stock override: use master stock
+        const masterOk = prod.inStock !== false;
+        return { ok: masterOk, price: toSafeNumber(prod.sellingPrice, 0) };
+      };
+
+      const verifiedItems: Order['items'] = [];
+      const stopsMap = new Map<
+        string,
+        {
+          shop: Shop;
+          distKm: number;
+          items: Array<{ productId: string; name: string; qty: number; unitPrice: number }>;
+          subtotal: number;
+        }
+      >();
+      const shopStockMutations = new Map<string, Record<string, any>>();
+      const productStockMutations = new Map<string, { nextQty: number; inStock: boolean }>();
+
+      // Validate every requested item against live Firestore state
+      for (const reqItem of orderData.items) {
+        const qty = toSafePositiveInt(reqItem.qty, 1);
+        const liveProd = liveProducts.get(reqItem.productId);
+        if (!liveProd) {
+          throw new Error(`"${reqItem.name}" is no longer available in catalog.`);
+        }
+        if (liveProd.isHidden) {
+          throw new Error(`"${liveProd.name}" is currently unavailable.`);
+        }
+
+        if (openShops.length > 0) {
+          // Prioritize a single closest shop that can fulfill ALL cart items
+          const singleShopMatch = openShops.find(({ shop }) =>
+            orderData.items.every((ci) => {
+              const cp = liveProducts.get(ci.productId);
+              if (!cp) return false;
+              return shopCarriesItem(shop, cp, toSafePositiveInt(ci.qty, 1)).ok;
+            })
+          );
+
+          const chosen = singleShopMatch
+            ? {
+                entry: singleShopMatch,
+                check: shopCarriesItem(singleShopMatch.shop, liveProd, qty),
+              }
+            : (() => {
+                for (const candidate of openShops) {
+                  const res = shopCarriesItem(candidate.shop, liveProd, qty);
+                  if (res.ok) return { entry: candidate, check: res };
+                }
+                return null;
+              })();
+
+          if (!chosen) {
+            throw new Error(`"${liveProd.name}" is out of stock across nearby open shops.`);
+          }
+
+          const { shop, distKm } = chosen.entry;
+          const unitPrice = chosen.check.price;
+
+          // Prepare shop stock decrement
+          const currentShopStock =
+            shopStockMutations.get(shop.id) || { ...(shop.shopStock || {}) };
+          const prevEntry = currentShopStock[liveProd.id] || {
+            inStock: true,
+            stockCount: 20,
+            priceOverride: null,
+          };
+          const nextCount = Math.max(0, toSafePositiveInt(prevEntry.stockCount, 20) - qty);
+          currentShopStock[liveProd.id] = {
+            ...prevEntry,
+            stockCount: nextCount,
+            inStock: nextCount > 0,
+            updatedAt: now,
+          };
+          shopStockMutations.set(shop.id, currentShopStock);
+
+          verifiedItems.push({
+            productId: liveProd.id,
+            name: liveProd.name,
+            unit: liveProd.unit || reqItem.unit,
+            price: unitPrice,
+            costPrice: toSafeNumber((liveProd as any).costPrice, unitPrice * 0.8),
+            qty,
+            imageUrl: liveProd.images?.[0] || reqItem.imageUrl || '',
+            categoryId: liveProd.categoryId,
+            categoryName: (liveProd as any).categoryName || '',
+            shopId: shop.id,
+            shopName: shop.name,
+          });
+
+          const existingStop = stopsMap.get(shop.id);
+          if (existingStop) {
+            existingStop.items.push({
+              productId: liveProd.id,
+              name: liveProd.name,
+              qty,
+              unitPrice,
+            });
+            existingStop.subtotal += unitPrice * qty;
+          } else {
+            stopsMap.set(shop.id, {
+              shop,
+              distKm,
+              items: [
+                {
+                  productId: liveProd.id,
+                  name: liveProd.name,
+                  qty,
+                  unitPrice,
+                },
+              ],
+              subtotal: unitPrice * qty,
+            });
+          }
+        } else {
+          // No partner shops configured yet: validate against live master product stock
+          if (liveProd.inStock === false) {
+            throw new Error(`"${liveProd.name}" is currently out of stock.`);
+          }
+          const rawStockQty = (liveProd as any).stockQuantity;
+          if ((liveProd as any).trackStock && typeof rawStockQty === 'number') {
+            if (rawStockQty < qty) {
+              throw new Error(`Only ${rawStockQty} left for "${liveProd.name}".`);
+            }
+            const nextQty = Math.max(0, rawStockQty - qty);
+            productStockMutations.set(liveProd.id, {
+              nextQty,
+              inStock: nextQty > 0,
+            });
+          }
+          const unitPrice = toSafeNumber(liveProd.sellingPrice, reqItem.price);
+          verifiedItems.push({
+            productId: liveProd.id,
+            name: liveProd.name,
+            unit: liveProd.unit || reqItem.unit,
+            price: unitPrice,
+            costPrice: toSafeNumber((liveProd as any).costPrice, unitPrice * 0.8),
+            qty,
+            imageUrl: liveProd.images?.[0] || reqItem.imageUrl || '',
+            categoryId: liveProd.categoryId,
+            categoryName: (liveProd as any).categoryName || '',
+          });
+        }
+      }
+
+      // Build ordered pickupStops
+      const sortedStops = Array.from(stopsMap.values()).sort((a, b) => a.distKm - b.distKm);
+      let platformFeeTotal = 0;
+      const pickupStops: PickupStop[] = sortedStops.map((s, index) => {
+        const feePercent = toSafeNumber(s.shop.platformFeePercent, 10);
+        const feeFlat = toSafeNumber(s.shop.platformFeeFlat, 0);
+        const platformFee = Math.round((s.subtotal * feePercent) / 100 + feeFlat);
+        const shopPayout = Math.max(0, s.subtotal - platformFee);
+        platformFeeTotal += platformFee;
+        return {
+          stopOrder: index + 1,
+          shopId: s.shop.id,
+          shopName: s.shop.name,
+          address: s.shop.address,
+          lat: toSafeNumber(s.shop.latitude, DARK_STORE_COORDS.lat),
+          lng: toSafeNumber(s.shop.longitude, DARK_STORE_COORDS.lng),
+          phone: s.shop.phone,
+          items: s.items,
+          subtotal: s.subtotal,
+          platformFee,
+          shopPayout,
+          pickedUp: false,
+        };
+      });
+
+      const authoritativeItemTotal = verifiedItems.reduce(
+        (sum, item) => sum + toSafeNumber(item.price, 0) * toSafePositiveInt(item.qty, 1),
+        0
+      );
+      const authoritativeGrandTotal = authoritativeItemTotal + deliveryFee;
+
+      // Single-Rider Dispatch or Queueing
+      const chosenRider = availableRiders[0] || null;
+      const initialStatus: OrderStatus = chosenRider ? 'pending' : 'queued_for_rider';
+
+      const fullOrder: Order = {
+        ...orderData,
+        id: orderId,
+        items: verifiedItems,
+        bill: {
+          itemTotal: authoritativeItemTotal,
+          deliveryFee,
+          grandTotal: authoritativeGrandTotal,
+        },
+        status: initialStatus,
+        riderId: chosenRider ? chosenRider.id : null,
+        riderName: chosenRider ? chosenRider.name : null,
+        riderPhone: chosenRider ? chosenRider.phone : null,
+        riderDetails: chosenRider
+          ? {
+              id: chosenRider.riderNumber || chosenRider.id,
+              name: chosenRider.name,
+              phone: chosenRider.phone,
+              vehicleNumber: chosenRider.vehicleNumber || '',
+              photoUrl: chosenRider.photoUrl || '',
+              lat: toSafeNumber(chosenRider.lat, DARK_STORE_COORDS.lat),
+              lng: toSafeNumber(chosenRider.lng, DARK_STORE_COORDS.lng),
+            }
+          : null,
+        shopIds: pickupStops.map((s) => s.shopId),
+        pickupStops,
+        platformFeeTotal,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      // Commit writes atomically
+      for (const [shopId, nextShopStock] of shopStockMutations.entries()) {
+        tx.update(doc(db!, 'shops', shopId), {
+          shopStock: nextShopStock,
+          updatedAt: now,
+        });
+      }
+      for (const [prodId, prodMut] of productStockMutations.entries()) {
+        tx.update(doc(db!, 'products', prodId), {
+          stockQuantity: prodMut.nextQty,
+          inStock: prodMut.inStock,
+          updatedAt: now,
+        });
+      }
+      if (chosenRider) {
+        tx.update(doc(db!, 'riders', chosenRider.id), {
+          status: 'busy',
+          currentOrderId: orderId,
+          updatedAt: now,
+        });
+      }
+      tx.set(doc(db!, 'orders', orderId), fullOrder);
+    });
+
+    console.log('[Gozii DataService] Transactional order placed:', orderId);
+    return orderId;
+  }
+
   const fullOrder: Order = {
     ...orderData,
     id: orderId,
+    status: 'pending',
     createdAt: now,
     updatedAt: now,
   };
-
-  if (isFirebaseConnected && db) {
-    try {
-      await setDoc(doc(db, 'orders', orderId), fullOrder);
-      console.log('[Gozii DataService] Order placed in Firestore:', orderId);
-      return orderId;
-    } catch (e) {
-      console.warn('[Gozii DataService] Failed to place order in Firestore, falling back to mock:', e);
-    }
-  }
-
   inMemoryOrders.unshift(fullOrder);
-  listeners.userOrders.forEach(cb => cb([...inMemoryOrders]));
-  
+  listeners.userOrders.forEach((cb) => cb([...inMemoryOrders]));
   startDemoOrderProgression(orderId);
   return orderId;
 }

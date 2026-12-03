@@ -48,17 +48,33 @@ export async function triggerOrderStatusNotification(orderNumber: string, status
   if (Platform.OS === 'web') return;
 
   const messages: Record<OrderStatus, { title: string; body: string }> = {
+    pending: {
+      title: 'Order Confirmed!',
+      body: `Your Gozi order #${orderNumber} has been received and confirmed.`,
+    },
+    queued_for_rider: {
+      title: 'Queued for Next Rider',
+      body: `Order #${orderNumber} is queued and will be assigned to the next available rider.`,
+    },
     placed: {
       title: 'Order Placed!',
       body: `Your Gozi order #${orderNumber} has been received by the store.`,
     },
     packing: {
       title: 'Packing Your Items',
-      body: `Store team is carefully packing your fresh groceries.`,
+      body: `Store team is carefully packing your items.`,
+    },
+    ready_to_deliver: {
+      title: 'Ready for Pickup',
+      body: `Your order #${orderNumber} is packed and ready for rider pickup.`,
     },
     handover: {
       title: 'Out for Delivery!',
-      body: `Your rider is on the way with your order. Arriving in ~10 mins!`,
+      body: `Your rider is on the way with your order. Arriving in minutes!`,
+    },
+    on_the_way: {
+      title: 'On The Way!',
+      body: `Your rider is heading to your delivery location.`,
     },
     reached: {
       title: 'Rider Arrived!',

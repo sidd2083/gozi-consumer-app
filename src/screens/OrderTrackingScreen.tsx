@@ -62,11 +62,15 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
   // Status mapping
   const getStatusStepIndex = (status: OrderStatus) => {
     switch (status) {
+      case 'pending':
+      case 'queued_for_rider':
       case 'placed':
         return 0;
       case 'packing':
+      case 'ready_to_deliver':
         return 1;
       case 'handover':
+      case 'on_the_way':
         return 2;
       case 'reached':
         return 3;
@@ -79,18 +83,34 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
 
   const currentStep = getStatusStepIndex(order.status);
 
-  const statusDescriptions = {
+  const statusDescriptions: Record<string, { title: string; sub: string }> = {
+    pending: {
+      title: 'Order Confirmed',
+      sub: 'Partner shop is preparing your items in Hetauda',
+    },
+    queued_for_rider: {
+      title: 'Waiting for Next Rider',
+      sub: 'All riders are on active deliveries — yours is queued next',
+    },
     placed: {
       title: 'Order Received',
-      sub: 'Waiting for Kathmandu dark store team to accept & pack',
+      sub: 'Waiting for shop team to accept & pack',
     },
     packing: {
       title: 'Packing Your Order',
-      sub: 'Store pickers are carefully bagging your fresh items',
+      sub: 'Pickers are carefully bagging your items',
+    },
+    ready_to_deliver: {
+      title: 'Ready for Pickup',
+      sub: 'Packed and ready for your assigned rider',
     },
     handover: {
       title: 'Out for Delivery',
       sub: 'Rider is on the way to your delivery address',
+    },
+    on_the_way: {
+      title: 'On The Way',
+      sub: 'Rider is en route to your doorstep',
     },
     reached: {
       title: 'Rider Reached Your Gate',
@@ -98,11 +118,11 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
     },
     delivered: {
       title: 'Delivered Successfully',
-      sub: 'Enjoy your fresh daily essentials from Gozi!',
+      sub: 'Enjoy your daily essentials from Gozi!',
     },
     cancelled: {
       title: 'Order Cancelled',
-      sub: 'This order was cancelled by the store',
+      sub: order.cancelReason || 'This order was cancelled',
     },
   };
 
@@ -156,7 +176,11 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
             </View>
 
             <View style={styles.mapLabelsRow}>
-              <Text style={styles.mapStoreLabel}>Dark Store (Lazimpat)</Text>
+              <Text style={styles.mapStoreLabel}>
+                {order.pickupStops && order.pickupStops.length > 0
+                  ? `${order.pickupStops.length} Shop Pickup${order.pickupStops.length > 1 ? 's' : ''}`
+                  : 'Gozi Hub (Hetauda)'}
+              </Text>
               <Text style={styles.mapCustomerLabel}>Your Doorstep</Text>
             </View>
           </View>

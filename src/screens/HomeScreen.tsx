@@ -15,7 +15,8 @@ import {
   ChevronDown,
   User,
   Zap,
-  UtensilsCrossed,
+  Package,
+  Bike,
   ChevronRight,
   Sparkles,
   ShoppingBag,
@@ -30,16 +31,16 @@ import { AnimatedBrandTitle } from '../components/AnimatedBrandTitle';
 import { CategoryCard } from '../components/CategoryCard';
 import { ProductCard3Col } from '../components/ProductCard3Col';
 import { SmartLoader } from '../components/SmartLoader';
-import { subscribeCategories, subscribeProducts } from '../services/dataService';
+import { subscribeCategories, subscribeProducts, subscribeUserOrders } from '../services/dataService';
 import { calculateDeliveryEta, formatCleanDoorstepAddress } from '../utils/geo';
-import { Category, Product, DepartmentName } from '../types';
+import { Category, Product, DepartmentName, Order } from '../types';
 
 interface HomeScreenProps {
   onNavigateToCategory: (categoryId: string) => void;
   onNavigateToSearch: () => void;
   onNavigateToProfile: () => void;
   onOpenAddressSelector: () => void;
-  onNavigateToFood: () => void;
+  onNavigateToTracking: (orderId: string) => void;
   onNavigateToSection: (sectionKey: string) => void;
   onSelectProduct: (product: Product) => void;
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
@@ -47,14 +48,14 @@ interface HomeScreenProps {
 
 const SCREEN_PADDING = 12;
 
-// Horizontal Quick Filter Chips with Icons
+// Horizontal Quick Filter Chips with Icons (100% Quick Commerce)
 const QUICK_FILTERS: { id: string; label: string; icon: React.FC<any> }[] = [
   { id: 'all', label: 'All', icon: Sparkles },
   { id: 'grocery', label: 'Grocery', icon: ShoppingBag },
-  { id: 'food', label: 'Food', icon: UtensilsCrossed },
   { id: 'stationery', label: 'Stationery', icon: BookOpen },
   { id: 'tech', label: 'Tech', icon: Zap },
   { id: 'sports', label: 'Sports', icon: Trophy },
+  { id: 'essentials', label: 'Essentials', icon: Package },
 ];
 
 const MAIN_SECTIONS: { dept: DepartmentName; label: string }[] = [
@@ -76,15 +77,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateToSearch,
   onNavigateToProfile,
   onOpenAddressSelector,
-  onNavigateToFood,
+  onNavigateToTracking,
   onNavigateToSection,
   onSelectProduct,
   onScroll,
 }) => {
   const { width: windowWidth } = useWindowDimensions();
-  const { activeAddress } = useApp();
+  const { user, activeAddress } = useApp();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [activeFilter, setActiveFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -104,11 +106,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setProducts(prods);
       setInitialLoading(false);
     });
+    const unsubOrders = user?.uid
+      ? subscribeUserOrders(user.uid, (orders) => {
+          const live = orders.find(
+            (o) => o.status !== 'delivered' && o.status !== 'cancelled'
+          );
+          setActiveOrder(live || null);
+        })
+      : () => {};
     return () => {
       unsubCats();
       unsubProds();
+      unsubOrders();
     };
-  }, []);
+  }, [user?.uid]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -149,9 +160,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const handleFilterPress = (filterId: string) => {
     setActiveFilter(filterId);
-    if (filterId === 'food') {
-      onNavigateToFood();
-    } else if (filterId !== 'all') {
+    if (filterId !== 'all') {
       onNavigateToSection(filterId);
     }
   };
@@ -272,31 +281,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </View>
         )}
 
-        {/* 2nd Position in Hierarchy: RESTAURANTS / FOOD */}
-        <View style={styles.foodSectionBlock}>
-          <TouchableOpacity
-            activeOpacity={0.9}
-            style={styles.foodSpotlightCard}
-            onPress={onNavigateToFood}
-          >
-            <View style={styles.foodIconWrap}>
-              <UtensilsCrossed size={26} color="#FFFFFF" strokeWidth={2.4} />
-            </View>
-            <View style={styles.foodCardText}>
-              <View style={styles.foodHeaderRow}>
-                <Text style={styles.foodCardTitle}>Restaurants & Food</Text>
-                <View style={styles.foodNewBadge}>
-                  <Sparkles size={11} color="#C2410C" />
-                  <Text style={styles.foodNewText}>NEW</Text>
-                </View>
+        {/* Live Active Order Banner (Return to Track Order anytime) */}
+        {activeOrder && (
+          <View style={styles.foodSectionBlock}>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              style={styles.foodSpotlightCard}
+              onPress={() => onNavigateToTracking(activeOrder.id)}
+            >
+              <View style={styles.foodIconWrap}>
+                <Bike size={24} color="#FFFFFF" strokeWidth={2.4} />
               </View>
-              <Text style={styles.foodCardSubtitle}>
-                Hot meals, momos, pizzas & fresh kitchen orders
-              </Text>
-            </View>
-            <ChevronRight size={18} color={colors.brandGreenDark} />
-          </TouchableOpacity>
-        </View>
+              <View style={styles.foodCardText}>
+                <View style={styles.foodHeaderRow}>
+                  <Text style={styles.foodCardTitle}>
+                    Track Order #{activeOrder.orderNumber}
+                  </Text>
+                  <View style={styles.foodNewBadge}>
+                    <Text style={styles.foodNewText}>LIVE</Text>
+                  </View>
+                </View>
+                <Text style={styles.foodCardSubtitle}>
+                  Status: {String(activeOrder.status).replace(/_/g, ' ').toUpperCase()} • Tap to view live progress
+                </Text>
+              </View>
+              <ChevronRight size={18} color={colors.brandGreenDark} />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Subsequent Category Groups (4-per-row Categories) */}
         {groupedCategories.slice(1).map((group) => (

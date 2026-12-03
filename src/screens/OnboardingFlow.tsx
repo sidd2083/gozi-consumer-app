@@ -79,20 +79,48 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onSuccess }) => 
   }, [currentStep]);
 
   const autoDetectLocation = async () => {
+    setIsDetectingLocation(true);
     try {
-      setIsDetectingLocation(true);
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         const fallbackAddress = 'School Road, Hetauda-4';
-        setAddressText(fallbackAddress);
+        setAddressText((prev) => prev || fallbackAddress);
         setTempAddressName(fallbackAddress);
-        setIsDetectingLocation(false);
         return;
       }
 
-      const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
+      const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<T>((_, reject) =>
+            setTimeout(() => reject(new Error('Location request timed out')), ms)
+          ),
+        ]);
+
+      let location: Location.LocationObject | null = null;
+      try {
+        location = await withTimeout(
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+          5500
+        );
+      } catch {
+        try {
+          location = await withTimeout(
+            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+            4500
+          );
+        } catch {
+          location = await Location.getLastKnownPositionAsync();
+        }
+      }
+
+      if (!location) {
+        const fallback = 'School Road, Hetauda-4';
+        setAddressText((prev) => prev || fallback);
+        setTempAddressName(fallback);
+        return;
+      }
+
       const { latitude, longitude } = location.coords;
       setCoords({ lat: latitude, lng: longitude });
       setPinnedCoords({ latitude, longitude });
@@ -106,11 +134,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onSuccess }) => 
       const humanName = await reverseGeocodeToReadable(latitude, longitude);
       setAddressText(humanName);
       setTempAddressName(humanName);
-      setIsDetectingLocation(false);
-    } catch (e) {
+    } catch {
       const fallback = 'School Road, Hetauda-4';
-      setAddressText(fallback);
+      setAddressText((prev) => prev || fallback);
       setTempAddressName(fallback);
+    } finally {
       setIsDetectingLocation(false);
     }
   };
