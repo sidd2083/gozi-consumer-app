@@ -1,7 +1,12 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserProfile, UserAddress, AppConfig } from '../types';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { UserProfile, UserAddress, AppConfig, Order } from '../types';
 import { INITIAL_APP_CONFIG } from '../mock/mockData';
-import { subscribeAppConfig } from '../services/dataService';
+import {
+  getActiveOrders,
+  getLatestActiveOrder,
+  subscribeAppConfig,
+  subscribeUserOrdersState,
+} from '../services/dataService';
 import { getCachedUserSession, clearUserSession, saveUserSession } from '../services/authService';
 
 interface AppContextType {
@@ -9,6 +14,12 @@ interface AppContextType {
   activeAddress: UserAddress | null;
   appConfig: AppConfig;
   isAuthLoading: boolean;
+  orders: Order[];
+  activeOrders: Order[];
+  latestActiveOrder: Order | null;
+  ordersLoading: boolean;
+  ordersError: string | null;
+  ordersFromCache: boolean;
   setUser: (user: UserProfile | null) => void;
   setActiveAddress: (address: UserAddress) => void;
   logout: () => Promise<void>;
@@ -25,6 +36,10 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [appConfig, setAppConfig] = useState<AppConfig>(INITIAL_APP_CONFIG);
   const [activeAddress, setActiveAddressState] = useState<UserAddress | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [ordersFromCache, setOrdersFromCache] = useState(false);
 
   // Load session from AsyncStorage
   useEffect(() => {
@@ -55,6 +70,29 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
     return () => unsubscribe();
   }, []);
+
+  // Persistent real-time user orders stream held at AppContext level so tab/screen switches never lose active orders
+  useEffect(() => {
+    if (!user?.uid) {
+      setOrders([]);
+      setOrdersLoading(false);
+      setOrdersError(null);
+      setOrdersFromCache(false);
+      return;
+    }
+
+    setOrdersLoading(true);
+    const unsub = subscribeUserOrdersState(user.uid, (state) => {
+      setOrders(state.orders);
+      setOrdersLoading(state.loading);
+      setOrdersError(state.error);
+      setOrdersFromCache(state.fromCache);
+    });
+    return () => unsub();
+  }, [user?.uid]);
+
+  const activeOrders = useMemo(() => getActiveOrders(orders), [orders]);
+  const latestActiveOrder = useMemo(() => getLatestActiveOrder(orders), [orders]);
 
   const setActiveAddress = (address: UserAddress) => {
     setActiveAddressState(address);
@@ -143,6 +181,12 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         activeAddress,
         appConfig,
         isAuthLoading,
+        orders,
+        activeOrders,
+        latestActiveOrder,
+        ordersLoading,
+        ordersError,
+        ordersFromCache,
         setUser: setUserState,
         setActiveAddress,
         logout,

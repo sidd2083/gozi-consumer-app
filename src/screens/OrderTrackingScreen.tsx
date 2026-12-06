@@ -23,7 +23,8 @@ import {
 } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { subscribeOrder } from '../services/dataService';
-import { Order, OrderStatus } from '../types';
+import { getOrderStageDisplay } from '../utils/orderStateMachine';
+import { Order } from '../types';
 
 interface OrderTrackingScreenProps {
   orderId: string;
@@ -59,72 +60,21 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
     );
   }
 
-  // Status mapping
-  const getStatusStepIndex = (status: OrderStatus) => {
-    switch (status) {
-      case 'pending':
-      case 'queued_for_rider':
-      case 'placed':
-        return 0;
-      case 'packing':
-      case 'ready_to_deliver':
-        return 1;
-      case 'handover':
-      case 'on_the_way':
-        return 2;
-      case 'reached':
-        return 3;
-      case 'delivered':
-        return 4;
-      default:
-        return 0;
-    }
-  };
-
-  const currentStep = getStatusStepIndex(order.status);
-
-  const statusDescriptions: Record<string, { title: string; sub: string }> = {
-    pending: {
-      title: 'Order Confirmed',
-      sub: 'Partner shop is preparing your items in Hetauda',
-    },
-    queued_for_rider: {
-      title: 'Waiting for Next Rider',
-      sub: 'All riders are on active deliveries — yours is queued next',
-    },
-    placed: {
-      title: 'Order Received',
-      sub: 'Waiting for shop team to accept & pack',
-    },
-    packing: {
-      title: 'Packing Your Order',
-      sub: 'Pickers are carefully bagging your items',
-    },
-    ready_to_deliver: {
-      title: 'Ready for Pickup',
-      sub: 'Packed and ready for your assigned rider',
-    },
-    handover: {
-      title: 'Out for Delivery',
-      sub: 'Rider is on the way to your delivery address',
-    },
-    on_the_way: {
-      title: 'On The Way',
-      sub: 'Rider is en route to your doorstep',
-    },
-    reached: {
-      title: 'Rider Reached Your Gate',
-      sub: 'Please be ready to receive your order and pay cash',
-    },
-    delivered: {
-      title: 'Delivered Successfully',
-      sub: 'Enjoy your daily essentials from Gozi!',
-    },
-    cancelled: {
-      title: 'Order Cancelled',
-      sub: order.cancelReason || 'This order was cancelled',
-    },
-  };
+  // Status mapping via centralized orderStateMachine
+  const stageInfo = getOrderStageDisplay(
+    order.status,
+    order.fulfillmentStage,
+    order.cancelReason,
+    order.failureReason
+  );
+  const currentStep = stageInfo.stepIndex;
+  const riderDisplay = order.riderDetails || order.rider || (order.riderName
+    ? {
+        name: order.riderName,
+        phone: order.riderPhone || '',
+        photoUrl: '',
+      }
+    : null);
 
   return (
     <View style={styles.container}>
@@ -189,19 +139,17 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
         {/* Live Status Hero Box */}
         <View style={styles.statusHeroBox}>
           <View style={styles.statusHeaderRow}>
-            <View>
-              <Text style={styles.statusTitle}>
-                {statusDescriptions[order.status]?.title || 'Order Update'}
-              </Text>
-              <Text style={styles.statusSub}>
-                {statusDescriptions[order.status]?.sub}
-              </Text>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={styles.statusTitle}>{stageInfo.title}</Text>
+              <Text style={styles.statusSub}>{stageInfo.subtitle}</Text>
             </View>
 
             <View style={styles.timerBadge}>
               <Clock size={14} color={colors.brandGreenDark} />
               <Text style={styles.timerText}>
-                {order.status === 'delivered' ? 'ARRIVED' : '10 MINS'}
+                {order.status === 'delivered'
+                  ? 'ARRIVED'
+                  : `${order.deliveryEtaMinutes || 12} MINS`}
               </Text>
             </View>
           </View>
@@ -241,26 +189,48 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
         </View>
 
         {/* Rider Contact Card (Visible once assigned) */}
-        {order.riderDetails && (
+        {riderDisplay && (
           <View style={styles.riderCard}>
             <Image
-              source={{ uri: order.riderDetails.photoUrl }}
+              source={{
+                uri:
+                  riderDisplay.photoUrl ||
+                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+              }}
               style={styles.riderPhoto}
             />
             <View style={styles.riderMeta}>
               <Text style={styles.riderRoleLabel}>YOUR DELIVERY PARTNER</Text>
-              <Text style={styles.riderName}>{order.riderDetails.name}</Text>
+              <Text style={styles.riderName}>{riderDisplay.name}</Text>
               <Text style={styles.riderSub}>Gozi Verified Electric Fleet</Text>
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={styles.callRiderBtn}
-              onPress={handleCallRider}
-            >
-              <Phone size={16} color="#FFFFFF" />
-              <Text style={styles.callRiderText}>Call</Text>
-            </TouchableOpacity>
+            {!!riderDisplay.phone && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={styles.callRiderBtn}
+                onPress={() => Linking.openURL(`tel:${riderDisplay.phone}`)}
+              >
+                <Phone size={16} color="#FFFFFF" />
+                <Text style={styles.callRiderText}>Call</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* Partner Shop Fulfilment Stops */}
+        {order.pickupStops && order.pickupStops.length > 0 && (
+          <View style={styles.detailCard}>
+            <Text style={styles.detailHeader}>Partner Shop Processing</Text>
+            {order.pickupStops.map((stop) => (
+              <View key={stop.shopId} style={styles.receiptRow}>
+                <Text style={styles.receiptQty}>#{stop.stopOrder}</Text>
+                <Text numberOfLines={1} style={styles.receiptName}>
+                  {stop.shopName} ({stop.items.length} items)
+                </Text>
+                <Text style={styles.receiptPrice}>Rs. {stop.subtotal}</Text>
+              </View>
+            ))}
           </View>
         )}
 

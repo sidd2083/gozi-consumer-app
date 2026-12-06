@@ -47,14 +47,42 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
 export async function triggerOrderStatusNotification(orderNumber: string, status: OrderStatus) {
   if (Platform.OS === 'web') return;
 
-  const messages: Record<OrderStatus, { title: string; body: string }> = {
+  const messages: Partial<Record<OrderStatus, { title: string; body: string }>> = {
     pending: {
       title: 'Order Confirmed!',
-      body: `Your Gozi order #${orderNumber} has been received and confirmed.`,
+      body: `Your Gozi order #${orderNumber} has been received and sent to the partner shop.`,
+    },
+    finding_shops: {
+      title: 'Finding Nearby Shops',
+      body: `Matching order #${orderNumber} with eligible open partner shops.`,
+    },
+    pending_acceptance: {
+      title: 'Waiting for Shop Acceptance',
+      body: `Partner shop is reviewing your order #${orderNumber}.`,
+    },
+    shop_accepted: {
+      title: 'Shop Accepted Order!',
+      body: `Partner shop accepted order #${orderNumber}.`,
+    },
+    preparing: {
+      title: 'Preparing Your Order',
+      body: `Partner shop is preparing items for #${orderNumber}.`,
+    },
+    packed: {
+      title: 'Order Packed!',
+      body: `Order #${orderNumber} is packed and waiting for rider pickup.`,
     },
     queued_for_rider: {
       title: 'Queued for Next Rider',
       body: `Order #${orderNumber} is queued and will be assigned to the next available rider.`,
+    },
+    waiting_for_rider: {
+      title: 'Waiting for Rider',
+      body: `Order #${orderNumber} is packed and awaiting rider assignment.`,
+    },
+    needs_admin_intervention: {
+      title: 'Reassigning Partner Shop',
+      body: `Our team is assigning an alternative partner shop for #${orderNumber}.`,
     },
     placed: {
       title: 'Order Placed!',
@@ -68,9 +96,17 @@ export async function triggerOrderStatusNotification(orderNumber: string, status
       title: 'Ready for Pickup',
       body: `Your order #${orderNumber} is packed and ready for rider pickup.`,
     },
+    rider_assigned: {
+      title: 'Rider Assigned!',
+      body: `A rider has been assigned to pick up order #${orderNumber}.`,
+    },
     handover: {
       title: 'Out for Delivery!',
       body: `Your rider is on the way with your order. Arriving in minutes!`,
+    },
+    picked_up: {
+      title: 'Order Picked Up!',
+      body: `Your rider picked up order #${orderNumber} and is heading to you.`,
     },
     on_the_way: {
       title: 'On The Way!',
@@ -87,6 +123,14 @@ export async function triggerOrderStatusNotification(orderNumber: string, status
     cancelled: {
       title: 'Order Cancelled',
       body: `Your order #${orderNumber} was cancelled.`,
+    },
+    rejected: {
+      title: 'Order Rejected',
+      body: `Order #${orderNumber} could not be accepted by the shop.`,
+    },
+    failed: {
+      title: 'Order Failed',
+      body: `Order #${orderNumber} could not be fulfilled.`,
     },
   };
 

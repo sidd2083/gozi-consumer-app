@@ -1,4 +1,5 @@
 export interface AppConfig {
+  isStoreOpen?: boolean;
   deliveryFee: number;
   freeDeliveryAbove: number;
   estimatedMinutes: number;
@@ -6,6 +7,14 @@ export interface AppConfig {
   storeCoordinates: {
     lat: number;
     lng: number;
+  };
+  routingConfig?: {
+    maxShopClusterDistanceKm?: number;
+    maxCustomerDistanceKm?: number;
+    maxDeliveryTimeMinutes?: number;
+    maxShopsPerOrder?: number;
+    maxRiderDetourKm?: number;
+    shopAcceptanceTimeoutSeconds?: number;
   };
 }
 
@@ -79,19 +88,57 @@ export interface CartItem {
 
 export type OrderStatus =
   | 'pending'
+  | 'placed'
+  | 'finding_shops'
+  | 'pending_acceptance'
+  | 'shop_accepted'
+  | 'preparing'
+  | 'packing'
+  | 'packed'
   | 'queued_for_rider'
+  | 'waiting_for_rider'
+  | 'needs_admin_intervention'
   | 'ready_to_deliver'
+  | 'rider_assigned'
   | 'handover'
+  | 'picked_up'
   | 'on_the_way'
   | 'reached'
   | 'delivered'
+  | 'rejected'
   | 'cancelled'
-  | 'placed'
-  | 'packing';
+  | 'failed';
+
+export type FulfillmentStage =
+  | 'ORDER_PLACED'
+  | 'FINDING_SHOPS'
+  | 'WAITING_FOR_SHOP_ACCEPTANCE'
+  | 'SHOP_ACCEPTED'
+  | 'PREPARING'
+  | 'PACKED'
+  | 'WAITING_FOR_RIDER'
+  | 'RIDER_ASSIGNED'
+  | 'RIDER_PICKING_UP'
+  | 'PICKED_UP'
+  | 'ON_THE_WAY'
+  | 'DELIVERY_IN_PROGRESS'
+  | 'DELIVERED'
+  | 'CANCELLED'
+  | 'FAILED';
+
+export interface OrderTimelineEvent {
+  status: string;
+  stage?: FulfillmentStage;
+  title: string;
+  description?: string;
+  actor?: string;
+  at: string;
+}
 
 export interface ShopStockEntry {
   inStock: boolean;
   stockCount: number;
+  reservedCount?: number;
   priceOverride?: number | null;
   updatedAt?: string;
 }
@@ -104,8 +151,13 @@ export interface Shop {
   phone: string;
   openTime: string;
   closeTime: string;
+  operatingHoursEnabled?: boolean;
   isOpen: boolean;
+  isAcceptingOrders?: boolean;
+  isTemporarilyClosed?: boolean;
+  temporaryClosedUntil?: string | null;
   isActive: boolean;
+  prepTimeMinutes?: number;
   latitude: number;
   longitude: number;
   address: string;
@@ -183,18 +235,24 @@ export interface Order {
   items: OrderItem[];
   bill: OrderBill;
   status: OrderStatus;
+  fulfillmentStage?: FulfillmentStage;
   rider?: RiderDetails;
   riderId?: string | null;
   riderName?: string | null;
   riderPhone?: string | null;
   riderDetails?: RiderDetails | null;
   paymentMethod?: string;
+  paymentStatus?: 'pending' | 'collected' | 'refunded' | 'failed';
   storeId?: string;
   shopIds?: string[];
+  subOrderIds?: string[];
   pickupStops?: PickupStop[];
   platformFeeTotal?: number;
   deliveryEtaMinutes?: number;
+  idempotencyKey?: string;
+  failureReason?: string;
   cancelReason?: string;
+  timeline?: OrderTimelineEvent[];
   createdAt: string;
   updatedAt: string;
 }

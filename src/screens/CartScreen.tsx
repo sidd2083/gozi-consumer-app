@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -41,13 +41,30 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const { items, itemTotal, totalItems, addToCart, removeFromCart, clearCart } = useCart();
   const { user, activeAddress, appConfig } = useApp();
   const [placingOrder, setPlacingOrder] = useState(false);
+  const idempotencyKeyRef = useRef<string>('');
 
-  // Delivery fee dynamically from Firestore settings/appConfig (NaN-safe)
+  // Generate a fresh idempotency key whenever the cart contents change
+  const cartSignature = items.map((i) => `${i.product.id}:${i.quantity}`).join('|');
+  useEffect(() => {
+    idempotencyKeyRef.current = `CK-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }, [cartSignature]);
+
+  const isStoreOpen = appConfig.isStoreOpen !== false;
+
+  // Delivery fee dynamically from Firestore settings/appConfig (NaN-safe, matches backend)
   const safeItemTotal = toSafeNumber(itemTotal, 0);
-  const deliveryFee = toSafeNumber(appConfig.deliveryFee, 0);
+  const baseDeliveryFee = toSafeNumber(appConfig.deliveryFee, 0);
+  const freeAbove = toSafeNumber(appConfig.freeDeliveryAbove, 0);
+  const deliveryFee =
+    freeAbove > 0 && safeItemTotal >= freeAbove ? 0 : baseDeliveryFee;
   const grandTotal = safeItemTotal + deliveryFee;
 
   const handlePlaceOrder = async () => {
+    if (placingOrder) return;
+    if (!isStoreOpen) {
+      Alert.alert('Store Closed', 'Gozi is currently closed and not accepting new orders.');
+      return;
+    }
     if (!activeAddress) {
       Alert.alert('Delivery Address Required', 'Please select or add a delivery address to proceed.');
       return;
@@ -56,15 +73,18 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     try {
       setPlacingOrder(true);
 
-      const orderNumber = 'GZ-' + Math.floor(100000 + Math.random() * 900000);
+      const orderNumber = 'G-' + Math.floor(1000 + Math.random() * 9000);
+      const idempotencyKey =
+        idempotencyKeyRef.current || `CK-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const newOrderId = await placeOrder({
         orderNumber,
+        idempotencyKey,
         userId: user?.uid || 'guest-user',
         customerName: user?.name || 'Gozi Customer',
         customerPhone: user?.phone || '+977 9800000000',
         deliveryAddress: {
           fullAddress: activeAddress.fullAddress,
-          landmark: activeAddress.landmark,
+          landmark: activeAddress.landmark || '',
           lat: toSafeNumber(activeAddress.lat, 27.4287),
           lng: toSafeNumber(activeAddress.lng, 85.0331),
         },
@@ -92,6 +112,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       clearCart();
       onOrderPlaced(newOrderId);
     } catch (error: any) {
+      // Rotate idempotency key only if backend rejected the attempt so user can retry cleanly
+      idempotencyKeyRef.current = `CK-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       Alert.alert(
         'Unable to Place Order',
         error?.message || 'Failed to place order. Please check item availability and try again.'
@@ -151,12 +173,21 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {/* Delivery Guarantee Pill */}
-        <View style={styles.deliveryBadgeBox}>
-          <Clock size={16} color={colors.brandGreenDark} />
-          <Text style={styles.deliveryBadgeText}>
-            Delivery in {appConfig.estimatedMinutes} minutes to your doorstep
-          </Text>
-        </View>
+        {!isStoreOpen ? (
+          <View style={[styles.deliveryBadgeBox, { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }]}>
+            <Clock size={16} color="#B91C1C" />
+            <Text style={[styles.deliveryBadgeText, { color: '#B91C1C' }]}>
+              Gozi store is currently closed and not accepting orders
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.deliveryBadgeBox}>
+            <Clock size={16} color={colors.brandGreenDark} />
+            <Text style={styles.deliveryBadgeText}>
+              Delivery in {appConfig.estimatedMinutes} minutes to your doorstep
+            </Text>
+          </View>
+        )}
 
         {/* Cart Items List */}
         <View style={styles.card}>

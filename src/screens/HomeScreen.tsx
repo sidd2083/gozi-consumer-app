@@ -16,8 +16,6 @@ import {
   User,
   Zap,
   Package,
-  Bike,
-  ChevronRight,
   Sparkles,
   ShoppingBag,
   BookOpen,
@@ -28,12 +26,13 @@ import { useApp } from '../context/AppContext';
 import { FadeHeaderGradient } from '../components/FadeHeaderGradient';
 import { AnimatedSearchBar } from '../components/AnimatedSearchBar';
 import { AnimatedBrandTitle } from '../components/AnimatedBrandTitle';
+import { ActiveOrderCard } from '../components/ActiveOrderCard';
 import { CategoryCard } from '../components/CategoryCard';
 import { ProductCard3Col } from '../components/ProductCard3Col';
 import { SmartLoader } from '../components/SmartLoader';
-import { subscribeCategories, subscribeProducts, subscribeUserOrders } from '../services/dataService';
+import { subscribeCategories, subscribeProducts } from '../services/dataService';
 import { calculateDeliveryEta, formatCleanDoorstepAddress } from '../utils/geo';
-import { Category, Product, DepartmentName, Order } from '../types';
+import { Category, Product, DepartmentName } from '../types';
 
 interface HomeScreenProps {
   onNavigateToCategory: (categoryId: string) => void;
@@ -83,17 +82,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onScroll,
 }) => {
   const { width: windowWidth } = useWindowDimensions();
-  const { user, activeAddress } = useApp();
+  const {
+    activeAddress,
+    appConfig,
+    activeOrders,
+    ordersLoading,
+    ordersError,
+    ordersFromCache,
+  } = useApp();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [activeFilter, setActiveFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
 
-  // Dynamic responsive widths:
-  // 4 columns for categories: (width - 24 padding - 24 gaps) / 4
-  const catCardWidth = Math.floor((windowWidth - 24 - 24) / 4);
+  // Responsive widths:
+  // 3 prominent columns for categories on mobile (4-5 on larger tablets):
+  const catCols = windowWidth >= 768 ? 5 : windowWidth >= 560 ? 4 : 3;
+  const catGap = 10;
+  const catCardWidth = Math.floor((windowWidth - 24 - catGap * (catCols - 1)) / catCols);
   // 3 columns for products: (width - 24 padding - 16 gaps) / 3
   const prodCardWidth = Math.floor((windowWidth - 24 - 16) / 3);
 
@@ -106,20 +113,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setProducts(prods);
       setInitialLoading(false);
     });
-    const unsubOrders = user?.uid
-      ? subscribeUserOrders(user.uid, (orders) => {
-          const live = orders.find(
-            (o) => o.status !== 'delivered' && o.status !== 'cancelled'
-          );
-          setActiveOrder(live || null);
-        })
-      : () => {};
     return () => {
       unsubCats();
       unsubProds();
-      unsubOrders();
     };
-  }, [user?.uid]);
+  }, []);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -264,7 +262,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </ScrollView>
         </View>
 
-        {/* 1st Position: Primary Category Group (4-per-row Categories) */}
+        {/* Live Active Order Banner (Always visible immediately below header until finalized) */}
+        <ActiveOrderCard
+          activeOrders={activeOrders}
+          loading={ordersLoading}
+          error={ordersError}
+          fromCache={ordersFromCache}
+          fallbackEtaMinutes={appConfig.estimatedMinutes || eta.minutes}
+          onTrackOrder={(orderId) => onNavigateToTracking(orderId)}
+        />
+
+        {/* 1st Position: Primary Category Group (Prominent 3-per-row Categories) */}
         {groupedCategories.length > 0 && (
           <View style={styles.sectionBlock}>
             <Text style={styles.sectionHeading}>{groupedCategories[0].label}</Text>
@@ -281,36 +289,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </View>
         )}
 
-        {/* Live Active Order Banner (Return to Track Order anytime) */}
-        {activeOrder && (
-          <View style={styles.foodSectionBlock}>
-            <TouchableOpacity
-              activeOpacity={0.9}
-              style={styles.foodSpotlightCard}
-              onPress={() => onNavigateToTracking(activeOrder.id)}
-            >
-              <View style={styles.foodIconWrap}>
-                <Bike size={24} color="#FFFFFF" strokeWidth={2.4} />
-              </View>
-              <View style={styles.foodCardText}>
-                <View style={styles.foodHeaderRow}>
-                  <Text style={styles.foodCardTitle}>
-                    Track Order #{activeOrder.orderNumber}
-                  </Text>
-                  <View style={styles.foodNewBadge}>
-                    <Text style={styles.foodNewText}>LIVE</Text>
-                  </View>
-                </View>
-                <Text style={styles.foodCardSubtitle}>
-                  Status: {String(activeOrder.status).replace(/_/g, ' ').toUpperCase()} • Tap to view live progress
-                </Text>
-              </View>
-              <ChevronRight size={18} color={colors.brandGreenDark} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Subsequent Category Groups (4-per-row Categories) */}
+        {/* Subsequent Category Groups */}
         {groupedCategories.slice(1).map((group) => (
           <View key={group.label} style={styles.sectionBlock}>
             <Text style={styles.sectionHeading}>{group.label}</Text>
@@ -554,7 +533,7 @@ const styles = StyleSheet.create({
   catGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
   },
   productGrid3Col: {
     flexDirection: 'row',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,13 @@ import {
   StyleSheet,
   StatusBar,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
-import { Clock, RotateCcw, ChevronRight } from 'lucide-react-native';
+import { Clock, RotateCcw } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { useApp } from '../context/AppContext';
 import { useCart } from '../context/CartContext';
-import { subscribeUserOrders } from '../services/dataService';
+import { getOrderStageDisplay, isOrderTerminal } from '../utils/orderStateMachine';
 import { Order } from '../types';
 
 interface OrdersTabScreenProps {
@@ -24,18 +25,8 @@ export const OrdersTabScreen: React.FC<OrdersTabScreenProps> = ({
   onNavigateToTracking,
   onExploreProducts,
 }) => {
-  const { user } = useApp();
+  const { orders, ordersLoading, ordersError } = useApp();
   const { addToCart } = useCart();
-  const [orders, setOrders] = useState<Order[]>([]);
-
-  useEffect(() => {
-    if (user?.uid) {
-      const unsub = subscribeUserOrders(user.uid, (list) => {
-        setOrders(list);
-      });
-      return () => unsub();
-    }
-  }, [user?.uid]);
 
   const handleReorder = (order: Order) => {
     order.items.forEach((item) => {
@@ -72,7 +63,18 @@ export const OrdersTabScreen: React.FC<OrdersTabScreenProps> = ({
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {orders.length === 0 ? (
+        {ordersError && (
+          <View style={{ backgroundColor: '#FFFBEB', padding: 10, borderRadius: 10, marginBottom: 10, borderWidth: 1, borderColor: '#FDE68A' }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400E' }}>{ordersError}</Text>
+          </View>
+        )}
+
+        {ordersLoading && orders.length === 0 ? (
+          <View style={styles.noOrdersCard}>
+            <ActivityIndicator size="large" color={colors.brandGreen} />
+            <Text style={[styles.noOrdersTitle, { marginTop: 12 }]}>Loading your orders...</Text>
+          </View>
+        ) : orders.length === 0 ? (
           <View style={styles.noOrdersCard}>
             <View style={styles.clockCircle}>
               <Clock size={28} color={colors.brandGreen} />
@@ -90,7 +92,15 @@ export const OrdersTabScreen: React.FC<OrdersTabScreenProps> = ({
             </TouchableOpacity>
           </View>
         ) : (
-          orders.map((ord) => (
+          orders.map((ord) => {
+            const stage = getOrderStageDisplay(
+              ord.status,
+              ord.fulfillmentStage,
+              ord.cancelReason,
+              ord.failureReason
+            );
+            const isTerminal = isOrderTerminal(ord.status);
+            return (
             <View key={ord.id} style={styles.orderCard}>
               <View style={styles.orderCardHeader}>
                 <View>
@@ -104,16 +114,24 @@ export const OrdersTabScreen: React.FC<OrdersTabScreenProps> = ({
                 <View
                   style={[
                     styles.statusPill,
-                    ord.status === 'delivered' ? styles.statusDelivered : styles.statusActive,
+                    ord.status === 'delivered'
+                      ? styles.statusDelivered
+                      : stage.isAttention
+                      ? { backgroundColor: '#FEE2E2' }
+                      : styles.statusActive,
                   ]}
                 >
                   <Text
                     style={[
                       styles.statusPillText,
-                      ord.status === 'delivered' ? styles.statusDeliveredText : styles.statusActiveText,
+                      ord.status === 'delivered'
+                        ? styles.statusDeliveredText
+                        : stage.isAttention
+                        ? { color: '#B91C1C' }
+                        : styles.statusActiveText,
                     ]}
                   >
-                    {ord.status.toUpperCase()}
+                    {stage.shortLabel.toUpperCase()}
                   </Text>
                 </View>
               </View>
@@ -142,7 +160,9 @@ export const OrdersTabScreen: React.FC<OrdersTabScreenProps> = ({
                     style={styles.trackBtn}
                     onPress={() => onNavigateToTracking(ord.id)}
                   >
-                    <Text style={styles.trackBtnText}>Live Track</Text>
+                    <Text style={styles.trackBtnText}>
+                      {isTerminal ? 'View Receipt' : 'Live Track'}
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -156,7 +176,8 @@ export const OrdersTabScreen: React.FC<OrdersTabScreenProps> = ({
                 </View>
               </View>
             </View>
-          ))
+            );
+          })
         )}
 
         <View style={{ height: 120 }} />

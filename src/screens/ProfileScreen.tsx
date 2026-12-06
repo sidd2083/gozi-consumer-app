@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -34,7 +34,6 @@ import {
 import { colors } from '../constants/theme';
 import { useApp } from '../context/AppContext';
 import { useCart } from '../context/CartContext';
-import { subscribeUserOrders } from '../services/dataService';
 import { Order } from '../types';
 import { NepalFlagIcon } from '../components/NepalFlagIcon';
 
@@ -51,9 +50,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onNavigateToAddresses,
   onOpenLogin,
 }) => {
-  const { user, activeAddress, logout, updateUserProfile } = useApp();
+  const { user, activeAddress, orders, logout, updateUserProfile } = useApp();
   const { addToCart } = useCart();
-  const [orders, setOrders] = useState<Order[]>([]);
 
   // Modals state
   const [editProfileVisible, setEditProfileVisible] = useState(false);
@@ -70,15 +68,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   // FAQ Accordion State
   const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (user?.uid) {
-      const unsub = subscribeUserOrders(user.uid, (list) => {
-        setOrders(list);
-      });
-      return () => unsub();
-    }
-  }, [user?.uid]);
 
   const handleOpenEditProfile = () => {
     setFormName(user?.name || '');

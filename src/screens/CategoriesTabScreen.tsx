@@ -29,8 +29,10 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({
   const [categories, setCategories] = useState<Category[]>([]);
   const [drillCategoryId, setDrillCategoryId] = useState<string | null>(initialCategoryId || null);
 
-  // Responsive 4-in-a-row column calculation
-  const catCardWidth = Math.floor((windowWidth - (SCREEN_PADDING * 2) - 24) / 4);
+  // Responsive 3-in-a-row column calculation on mobile (4-5 on tablets)
+  const catCols = windowWidth >= 768 ? 5 : windowWidth >= 560 ? 4 : 3;
+  const catGap = 10;
+  const catCardWidth = Math.floor((windowWidth - SCREEN_PADDING * 2 - catGap * (catCols - 1)) / catCols);
 
   useEffect(() => {
     const unsub = subscribeCategories((cats) => setCategories(cats));
@@ -134,6 +136,6 @@ const styles = StyleSheet.create({
   catGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
   },
 });
