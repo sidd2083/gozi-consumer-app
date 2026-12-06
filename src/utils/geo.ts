@@ -44,8 +44,8 @@ export function calculateDeliveryEta(lat?: number, lng?: number): {
 } {
   if (!lat || !lng || isNaN(lat) || isNaN(lng)) {
     return {
-      minutes: 10,
-      label: '10 minutes',
+      minutes: 13,
+      label: '13 minutes',
       distanceKm: 1.2,
     };
   }
@@ -58,7 +58,7 @@ export function calculateDeliveryEta(lat?: number, lng?: number): {
   );
 
   const travelMins = dist * 2.5;
-  const totalMins = Math.max(8, Math.round(5 + travelMins));
+  const totalMins = Math.max(13, Math.round(10 + travelMins));
 
   return {
     minutes: totalMins,
@@ -85,33 +85,103 @@ function isPlusCodeOrInvalid(str: string): boolean {
   return false;
 }
 
+const GOOGLE_MAPS_GEOCODE_KEY = 'AIzaSyDkyo7HCnxjlNUdTWenoNsHWDboecAHgdM';
+
+function stripPlusCodesFromAddress(raw: string): string {
+  return raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter((p) => p && !isPlusCodeOrInvalid(p) && !/^nepal$/i.test(p) && !/^\d{5}$/.test(p))
+    .slice(0, 3)
+    .join(', ');
+}
+
 /**
- * Reverse geocodes coordinates to a clean, human-readable exact address label.
- * Strictly eliminates Plus Codes (like C2CR) and raw numbers.
+ * Reverse geocodes coordinates to an exact, pin-point human-readable address label.
+ * Uses Google Maps Geocoding API -> OpenStreetMap Nominatim -> Expo Location fallback.
+ * Strictly eliminates Plus Codes (like C2CR+92) and raw numbers.
  */
 export async function reverseGeocodeToReadable(
   latitude: number,
   longitude: number
 ): Promise<string> {
+  // 1. Primary: Google Maps Reverse Geocoding API (exact street, tole & ward)
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(
+      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${GOOGLE_MAPS_GEOCODE_KEY}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.status === 'OK' && Array.isArray(data.results)) {
+        for (const result of data.results) {
+          if (result.formatted_address) {
+            const cleaned = stripPlusCodesFromAddress(result.formatted_address);
+            if (cleaned && cleaned.length >= 5) {
+              return cleaned;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Fall through to Nominatim
+  }
+
+  // 2. Secondary: OpenStreetMap Nominatim reverse geocode
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+      {
+        headers: { 'User-Agent': 'GoziApp/1.0' },
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data?.address || {};
+      const parts: string[] = [];
+      const road = addr.road || addr.neighbourhood || addr.suburb || addr.hamlet;
+      if (road && !isPlusCodeOrInvalid(road)) parts.push(road);
+      const area = addr.city_district || addr.town || addr.city || addr.municipality;
+      if (area && !isPlusCodeOrInvalid(area) && !parts.includes(area)) parts.push(area);
+      const district = addr.county || addr.state_district;
+      if (district && !isPlusCodeOrInvalid(district) && !parts.includes(district)) {
+        parts.push(district);
+      }
+      if (parts.length > 0) return parts.join(', ');
+    }
+  } catch {
+    // Fall through to Expo Location
+  }
+
+  // 3. Tertiary: Expo Location native reverseGeocodeAsync
   try {
     const results = await Location.reverseGeocodeAsync({ latitude, longitude });
     if (results && results.length > 0) {
       const place = results[0];
       const parts: string[] = [];
 
-      // Check street name first
       if (place.street && !isPlusCodeOrInvalid(place.street)) {
         parts.push(place.street);
       } else if (place.name && !isPlusCodeOrInvalid(place.name)) {
         parts.push(place.name);
       }
 
-      // Check subregion / locality / ward
-      if (place.subregion && !isPlusCodeOrInvalid(place.subregion) && !parts.includes(place.subregion)) {
+      if (
+        place.subregion &&
+        !isPlusCodeOrInvalid(place.subregion) &&
+        !parts.includes(place.subregion)
+      ) {
         parts.push(place.subregion);
       }
 
-      // Check city or district
       const cityOrDistrict = place.city || place.district || 'Hetauda';
       if (!isPlusCodeOrInvalid(cityOrDistrict) && !parts.includes(cityOrDistrict)) {
         parts.push(cityOrDistrict);
@@ -121,11 +191,10 @@ export async function reverseGeocodeToReadable(
         return parts.join(', ');
       }
     }
-  } catch (e) {
+  } catch {
     // Fallback on error
   }
 
-  // Exact human-readable doorstep default in Hetauda
   return 'School Road, Hetauda-4, Makwanpur';
 }
 

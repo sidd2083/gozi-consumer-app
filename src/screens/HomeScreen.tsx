@@ -20,7 +20,9 @@ import {
   ShoppingBag,
   BookOpen,
   Trophy,
+  MapPin,
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../constants/theme';
 import { useApp } from '../context/AppContext';
 import { FadeHeaderGradient } from '../components/FadeHeaderGradient';
@@ -82,6 +84,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onScroll,
 }) => {
   const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const {
     activeAddress,
     appConfig,
@@ -223,13 +226,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         contentContainerStyle={styles.scrollContent}
       >
         {/* Top Header */}
-        <View style={styles.header}>
-          {/* Row 1: Brand Typography (Blinkit 2-Color: Orange GO + Teal ZI + ' in') + Profile Avatar */}
+        <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 8 }]}>
+          {/* Row 1: Brand Typography + 13 minutes ETA + Profile Avatar */}
           <View style={styles.topBrandRow}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 12 }}>
               <AnimatedBrandTitle />
 
-              {/* Row 2: Delivery Time with full word "minutes" */}
               <View style={styles.deliveryTimeRow}>
                 <Text style={styles.bigDeliveryMinutes}>{eta.label}</Text>
               </View>
@@ -240,18 +242,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               style={styles.avatarButton}
               onPress={onNavigateToProfile}
             >
-              <User size={18} color={colors.textPrimary} />
+              <User size={19} color={colors.textPrimary} strokeWidth={2.2} />
             </TouchableOpacity>
           </View>
 
-          {/* Location Dropdown (Filtered clean address, no plus codes or coordinates) */}
+          {/* Location Dropdown (Exact readable doorstep address) */}
           <TouchableOpacity
             activeOpacity={0.8}
             style={styles.addressBar}
             onPress={onOpenAddressSelector}
           >
             <View style={styles.addressMeta}>
-              <Text style={styles.deliveryToLabel}>DELIVERY TO</Text>
+              <View style={styles.addressNameRow}>
+                <MapPin size={14} color="#F26A1B" strokeWidth={2.5} />
+                <Text style={styles.deliveryToLabel}>DELIVERY TO</Text>
+              </View>
               <View style={styles.addressNameRow}>
                 <Text numberOfLines={1} style={styles.addressText}>
                   {formatCleanDoorstepAddress(activeAddress?.fullAddress)}
@@ -390,8 +395,8 @@ const styles = StyleSheet.create({
   topBrandRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 6,
+    alignItems: 'center',
+    marginBottom: 8,
   },
   brandTitleRow: {
     flexDirection: 'row',
