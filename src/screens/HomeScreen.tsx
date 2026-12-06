@@ -97,9 +97,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [initialLoading, setInitialLoading] = useState(true);
 
   // Responsive widths:
-  // 3 prominent columns for categories on mobile (4-5 on larger tablets):
-  const catCols = windowWidth >= 768 ? 5 : windowWidth >= 560 ? 4 : 3;
-  const catGap = 10;
+  // 4 columns for categories on mobile (5-6 on larger tablets):
+  const catCols = windowWidth >= 768 ? 6 : windowWidth >= 560 ? 5 : 4;
+  const catGap = 8;
   const catCardWidth = Math.floor((windowWidth - 24 - catGap * (catCols - 1)) / catCols);
   // 3 columns for products: (width - 24 padding - 16 gaps) / 3
   const prodCardWidth = Math.floor((windowWidth - 24 - 16) / 3);
@@ -533,7 +533,7 @@ const styles = StyleSheet.create({
   catGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
   },
   productGrid3Col: {
     flexDirection: 'row',

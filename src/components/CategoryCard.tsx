@@ -31,13 +31,13 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
 
   const hasImage = !!category.imageUrl && !imgFailed;
 
-  // Responsive Blinkit-scale grid: 3 large prominent columns on mobile, 4-5 on wider screens
-  const cols = windowWidth >= 768 ? 5 : windowWidth >= 560 ? 4 : 3;
-  const gap = 10;
+  // Responsive Blinkit-scale 4-column grid on mobile (5-6 on wider tablets)
+  const cols = windowWidth >= 768 ? 6 : windowWidth >= 560 ? 5 : 4;
+  const gap = 8;
   const horizontalPadding = 24;
   const defaultWidth = Math.floor((windowWidth - horizontalPadding - gap * (cols - 1)) / cols);
   const cardWidth = width || defaultWidth;
-  const imageHeight = Math.round(cardWidth * 0.96);
+  const imageHeight = Math.round(cardWidth * 0.98);
 
   return (
     <TouchableOpacity
@@ -57,7 +57,7 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
         ) : (
           <View style={styles.fallbackSurface}>
             <View style={styles.fallbackIconCircle}>
-              <ShoppingBag size={26} color={colors.brandGreen} strokeWidth={2.2} />
+              <ShoppingBag size={22} color={colors.brandGreen} strokeWidth={2.2} />
             </View>
           </View>
         )}
@@ -74,38 +74,41 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
 const styles = StyleSheet.create({
   tileWrapper: {
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   imageBox: {
     width: '100%',
-    backgroundColor: '#F0FAF7',
-    borderRadius: 16,
+    backgroundColor: '#F2F7F6',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E5ECEA',
+    padding: 4,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 5,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
   categoryImage: {
     width: '100%',
     height: '100%',
+    borderRadius: 9,
   },
   fallbackSurface: {
     width: '100%',
     height: '100%',
     backgroundColor: '#F0FAF7',
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
   fallbackIconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#A7F3D0',
@@ -113,14 +116,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   categoryName: {
-    marginTop: 7,
-    fontSize: 12.5,
-    fontWeight: '800',
+    marginTop: 5,
+    fontSize: 11,
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'center',
-    lineHeight: 16,
-    minHeight: 32,
-    paddingHorizontal: 2,
+    lineHeight: 14,
+    minHeight: 28,
+    paddingHorizontal: 1,
     letterSpacing: -0.1,
   },
 });
