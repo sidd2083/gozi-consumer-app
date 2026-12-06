@@ -8,8 +8,9 @@ import {
   NativeScrollEvent,
   BackHandler,
   Platform,
+  Alert,
 } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppContextProvider, useApp } from './src/context/AppContext';
 import { CartProvider } from './src/context/CartContext';
 import { SplashScreen } from './src/screens/SplashScreen';
@@ -31,6 +32,8 @@ import { Product } from './src/types';
 
 function MainAppShell() {
   const { user, isAuthLoading } = useApp();
+  const insets = useSafeAreaInsets();
+  const [tabHistory, setTabHistory] = useState<TabName[]>([]);
 
   const [showSplash, setShowSplash] = useState(true);
   const [activeTab, setActiveTab] = useState<TabName>('home');
@@ -68,8 +71,31 @@ function MainAppShell() {
       setActiveSectionShell(null);
       return true;
     }
+    if (activeTab === 'categories' && selectedCategoryId) {
+      setSelectedCategoryId('');
+      return true;
+    }
+    if (tabHistory.length > 0) {
+      const prevTab = tabHistory[tabHistory.length - 1];
+      setTabHistory((h) => h.slice(0, -1));
+      setActiveTab(prevTab);
+      return true;
+    }
     if (activeTab !== 'home') {
       setActiveTab('home');
+      return true;
+    }
+
+    if (Platform.OS !== 'web') {
+      Alert.alert(
+        'Exit Gozi',
+        'Are you sure you want to close the app?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Close App', style: 'destructive', onPress: () => BackHandler.exitApp() },
+        ],
+        { cancelable: true }
+      );
       return true;
     }
     return false;
@@ -267,6 +293,7 @@ function MainAppShell() {
         return (
           <HomeScreen
             onNavigateToCategory={(catId) => {
+              setTabHistory((h) => [...h, activeTab]);
               setSelectedCategoryId(catId);
               setActiveTab('categories');
             }}
@@ -290,13 +317,14 @@ function MainAppShell() {
         return (
           <CategoriesTabScreen
             initialCategoryId={selectedCategoryId}
+            onClearInitialCategory={() => setSelectedCategoryId('')}
             onSelectProduct={(prod) => setSelectedProduct(prod)}
           />
         );
       case 'cart':
         return (
           <CartScreen
-            onBack={() => setActiveTab('home')}
+            onBack={() => handleStepBack()}
             onOrderPlaced={(orderId) => setTrackingOrderId(orderId)}
             onOpenAddressSelector={() => setAddressModalVisible(true)}
           />
@@ -315,9 +343,11 @@ function MainAppShell() {
 
       {showBottomNav && (
         <FloatingCartBar
-          onPress={() => setActiveTab('cart')}
-          translateY={dockAnim}
-          bottomOffset={84}
+          onPress={() => {
+            setTabHistory((h) => [...h, activeTab]);
+            setActiveTab('cart');
+          }}
+          bottomOffset={Math.max(insets.bottom, 12) + 78}
         />
       )}
 
@@ -326,6 +356,9 @@ function MainAppShell() {
           currentTab={activeTab}
           translateY={dockAnim}
           onSelectTab={(tab) => {
+            if (tab !== activeTab) {
+              setTabHistory((h) => [...h, activeTab]);
+            }
             if (tab !== 'categories') {
               setSelectedCategoryId('');
             }

@@ -46,6 +46,16 @@ export type DepartmentName =
   | 'Frozen Items'
   | 'Trending Products';
 
+export interface StoreSection {
+  id: string;
+  name: string;
+  slug?: string;
+  displayOrder: number;
+  isActive: boolean;
+  isCuratedShelf?: boolean;
+  shelfType?: string;
+}
+
 export interface Category {
   id: string;
   name: string;

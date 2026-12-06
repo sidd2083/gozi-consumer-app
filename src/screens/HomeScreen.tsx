@@ -30,9 +30,9 @@ import { ActiveOrderCard } from '../components/ActiveOrderCard';
 import { CategoryCard } from '../components/CategoryCard';
 import { ProductCard3Col } from '../components/ProductCard3Col';
 import { SmartLoader } from '../components/SmartLoader';
-import { subscribeCategories, subscribeProducts } from '../services/dataService';
+import { subscribeCategories, subscribeProducts, subscribeSections } from '../services/dataService';
 import { calculateDeliveryEta, formatCleanDoorstepAddress } from '../utils/geo';
-import { Category, Product, DepartmentName } from '../types';
+import { Category, Product, DepartmentName, StoreSection } from '../types';
 
 interface HomeScreenProps {
   onNavigateToCategory: (categoryId: string) => void;
@@ -90,6 +90,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     ordersError,
     ordersFromCache,
   } = useApp();
+  const [sections, setSections] = useState<StoreSection[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [activeFilter, setActiveFilter] = useState('all');
@@ -105,6 +106,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const prodCardWidth = Math.floor((windowWidth - 24 - 16) / 3);
 
   useEffect(() => {
+    const unsubSecs = subscribeSections((secs) => {
+      setSections(secs);
+    });
     const unsubCats = subscribeCategories((cats) => {
       setCategories(cats);
       setInitialLoading(false);
@@ -114,6 +118,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setInitialLoading(false);
     });
     return () => {
+      unsubSecs();
       unsubCats();
       unsubProds();
     };
@@ -131,17 +136,53 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   );
 
   const groupedCategories = useMemo(() => {
-    const groups: { [key: string]: Category[] } = {};
-    categories.forEach((cat) => {
-      const sec = cat.sectionName || cat.department || 'All Categories';
-      if (!groups[sec]) groups[sec] = [];
-      groups[sec].push(cat);
+    const CANONICAL_FALLBACK_ORDER: Record<string, number> = {
+      'grocery & kitchen': 1,
+      'snacks & drinks': 2,
+      'beauty & personal care': 3,
+      'household essentials & stationery': 4,
+      'household essentials': 4,
+      'liquors & smokes': 5,
+    };
+
+    const sectionOrderById = new Map<string, number>();
+    const sectionOrderByName = new Map<string, number>();
+    const sectionNameById = new Map<string, string>();
+    sections.forEach((s, idx) => {
+      const orderVal = s.displayOrder ?? idx + 1;
+      sectionOrderById.set(s.id, orderVal);
+      sectionOrderByName.set(s.name.toLowerCase().trim(), orderVal);
+      sectionNameById.set(s.id, s.name);
     });
-    return Object.entries(groups).map(([label, cats]) => ({
-      label,
-      cats,
-    }));
-  }, [categories]);
+
+    const groups: { [key: string]: { order: number; cats: Category[] } } = {};
+    categories.forEach((cat) => {
+      const resolvedLabel =
+        (cat.sectionId && sectionNameById.get(cat.sectionId)) ||
+        cat.sectionName ||
+        cat.department ||
+        'All Categories';
+
+      const lower = resolvedLabel.toLowerCase().trim();
+      const order =
+        (cat.sectionId ? sectionOrderById.get(cat.sectionId) : undefined) ??
+        sectionOrderByName.get(lower) ??
+        CANONICAL_FALLBACK_ORDER[lower] ??
+        999;
+
+      if (!groups[resolvedLabel]) {
+        groups[resolvedLabel] = { order, cats: [] };
+      }
+      groups[resolvedLabel].cats.push(cat);
+    });
+
+    return Object.entries(groups)
+      .sort((a, b) => a[1].order - b[1].order)
+      .map(([label, data]) => ({
+        label,
+        cats: data.cats.sort((x, y) => (x.displayOrder || 0) - (y.displayOrder || 0)),
+      }));
+  }, [categories, sections]);
 
   const availableProducts = useMemo(
     () => products.filter((p) => !p.isHidden),

@@ -30,6 +30,7 @@ import {
   DepartmentName,
   Shop,
   PickupStop,
+  StoreSection,
 } from '../types';
 
 const STORAGE_KEY_CATEGORIES = '@gozii_catalog_categories';
@@ -171,6 +172,51 @@ async function refreshCatalogFromFirestore(newVersion: string) {
   } catch (e) {
     console.warn('[Gozii DataService] Error refreshing catalog from Firestore:', e);
   }
+}
+
+/**
+ * Subscribe to Store Sections (Admin-controlled displayOrder)
+ */
+export function subscribeSections(callback: (sections: StoreSection[]) => void): () => void {
+  const defaultSections: StoreSection[] = [
+    { id: 'sec-grocery', name: 'Grocery & Kitchen', displayOrder: 1, isActive: true },
+    { id: 'sec-snacks', name: 'Snacks & Drinks', displayOrder: 2, isActive: true },
+    { id: 'sec-beauty', name: 'Beauty & Personal Care', displayOrder: 3, isActive: true },
+    { id: 'sec-household', name: 'Household Essentials & Stationery', displayOrder: 4, isActive: true },
+    { id: 'sec-liquors', name: 'Liquors & Smokes', displayOrder: 5, isActive: true },
+  ];
+
+  callback(defaultSections);
+
+  if (isFirebaseConnected && db) {
+    try {
+      const colRef = collection(db, 'sections');
+      const unsubscribe = onSnapshot(
+        colRef,
+        (snapshot) => {
+          if (!snapshot.empty) {
+            const items = snapshot.docs
+              .map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<StoreSection, 'id'>),
+              }))
+              .filter((s) => s.isActive !== false);
+            items.sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999));
+            callback(items);
+          } else {
+            callback(defaultSections);
+          }
+        },
+        () => {
+          callback(defaultSections);
+        }
+      );
+      return unsubscribe;
+    } catch {
+      // Fallback
+    }
+  }
+  return () => {};
 }
 
 /**

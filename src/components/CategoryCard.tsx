@@ -45,13 +45,13 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({
       onPress={onPress}
       style={[styles.tileWrapper, { width: cardWidth }]}
     >
-      {/* Full-bleed edge-to-edge Category Image Container */}
+      {/* Crisp Blinkit-style Category Image Container */}
       <View style={[styles.imageBox, { height: imageHeight }]}>
         {hasImage ? (
           <Image
             source={{ uri: category.imageUrl }}
             style={styles.categoryImage}
-            resizeMode="cover"
+            resizeMode="contain"
             onError={() => setImgFailed(true)}
           />
         ) : (
@@ -78,17 +78,18 @@ const styles = StyleSheet.create({
   },
   imageBox: {
     width: '100%',
-    backgroundColor: '#EAF5F4',
-    borderRadius: 12,
-    borderWidth: 0,
-    padding: 0,
+    backgroundColor: '#F3F6FA',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E8EDF3',
+    padding: 4,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   categoryImage: {
-    width: '100%',
-    height: '100%',
+    width: '94%',
+    height: '94%',
   },
   fallbackSurface: {
     width: '100%',
