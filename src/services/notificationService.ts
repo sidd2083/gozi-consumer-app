@@ -50,23 +50,23 @@ export async function triggerOrderStatusNotification(orderNumber: string, status
   const messages: Partial<Record<OrderStatus, { title: string; body: string }>> = {
     pending: {
       title: 'Order Confirmed!',
-      body: `Your Gozi order #${orderNumber} has been received and sent to the partner shop.`,
+      body: `Your Gozi order #${orderNumber} has been received by Gozi Store.`,
     },
     finding_shops: {
-      title: 'Finding Nearby Shops',
-      body: `Matching order #${orderNumber} with eligible open partner shops.`,
+      title: 'Processing Your Order',
+      body: `Preparing your order #${orderNumber} at Gozi Store.`,
     },
     pending_acceptance: {
-      title: 'Waiting for Shop Acceptance',
-      body: `Partner shop is reviewing your order #${orderNumber}.`,
+      title: 'Confirming Your Order',
+      body: `Gozi Store is confirming your order #${orderNumber}.`,
     },
     shop_accepted: {
-      title: 'Shop Accepted Order!',
-      body: `Partner shop accepted order #${orderNumber}.`,
+      title: 'Order Confirmed!',
+      body: `Gozi Store confirmed order #${orderNumber}.`,
     },
     preparing: {
       title: 'Preparing Your Order',
-      body: `Partner shop is preparing items for #${orderNumber}.`,
+      body: `Gozi Store is preparing items for #${orderNumber}.`,
     },
     packed: {
       title: 'Order Packed!',
@@ -81,8 +81,8 @@ export async function triggerOrderStatusNotification(orderNumber: string, status
       body: `Order #${orderNumber} is packed and awaiting rider assignment.`,
     },
     needs_admin_intervention: {
-      title: 'Reassigning Partner Shop',
-      body: `Our team is assigning an alternative partner shop for #${orderNumber}.`,
+      title: 'Confirming Fulfillment',
+      body: `Our team is confirming fulfillment for #${orderNumber}.`,
     },
     placed: {
       title: 'Order Placed!',

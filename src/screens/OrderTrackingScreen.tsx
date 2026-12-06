@@ -126,11 +126,7 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
             </View>
 
             <View style={styles.mapLabelsRow}>
-              <Text style={styles.mapStoreLabel}>
-                {order.pickupStops && order.pickupStops.length > 0
-                  ? `${order.pickupStops.length} Shop Pickup${order.pickupStops.length > 1 ? 's' : ''}`
-                  : 'Gozi Hub (Hetauda)'}
-              </Text>
+              <Text style={styles.mapStoreLabel}>Gozi Store</Text>
               <Text style={styles.mapCustomerLabel}>Your Doorstep</Text>
             </View>
           </View>
@@ -215,22 +211,6 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
                 <Text style={styles.callRiderText}>Call</Text>
               </TouchableOpacity>
             )}
-          </View>
-        )}
-
-        {/* Partner Shop Fulfilment Stops */}
-        {order.pickupStops && order.pickupStops.length > 0 && (
-          <View style={styles.detailCard}>
-            <Text style={styles.detailHeader}>Partner Shop Processing</Text>
-            {order.pickupStops.map((stop) => (
-              <View key={stop.shopId} style={styles.receiptRow}>
-                <Text style={styles.receiptQty}>#{stop.stopOrder}</Text>
-                <Text numberOfLines={1} style={styles.receiptName}>
-                  {stop.shopName} ({stop.items.length} items)
-                </Text>
-                <Text style={styles.receiptPrice}>Rs. {stop.subtotal}</Text>
-              </View>
-            ))}
           </View>
         )}
 

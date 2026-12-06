@@ -10,7 +10,6 @@ import {
   Bike,
   Clock,
   ChevronRight,
-  Store,
   Package,
   AlertCircle,
   WifiOff,
@@ -79,13 +78,6 @@ export const ActiveOrderCard: React.FC<ActiveOrderCardProps> = ({
     .map((it) => `${it.qty}x ${it.name}`)
     .join(', ');
   const extraItemsCount = Math.max(0, (order.items || []).length - 2);
-
-  const shopNames =
-    order.pickupStops && order.pickupStops.length > 0
-      ? order.pickupStops.map((s) => s.shopName).join(' • ')
-      : Array.from(new Set((order.items || []).map((i) => i.shopName).filter(Boolean))).join(
-          ' • '
-        );
 
   const riderName = order.riderName || order.riderDetails?.name || order.rider?.name || null;
   const etaMins = toSafeNumber(order.deliveryEtaMinutes, fallbackEtaMinutes);
@@ -194,15 +186,6 @@ export const ActiveOrderCard: React.FC<ActiveOrderCardProps> = ({
               Rs. {toSafeNumber(order.bill?.grandTotal, 0)}
             </Text>
           </View>
-
-          {!!shopNames && (
-            <View style={styles.detailRow}>
-              <Store size={13} color="#047857" />
-              <Text numberOfLines={1} style={styles.metaText}>
-                Shop: {shopNames}
-              </Text>
-            </View>
-          )}
 
           {riderName && (
             <View style={styles.detailRow}>

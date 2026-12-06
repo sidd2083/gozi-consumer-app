@@ -61,7 +61,7 @@ export function getOrderStageDisplay(
     return {
       title: 'Order Could Not Be Fulfilled',
       shortLabel: 'Failed',
-      subtitle: failureReason || 'No partner shop could fulfill this order right now',
+      subtitle: failureReason || 'This order could not be fulfilled right now',
       stepIndex: 0,
       isTerminal: true,
       isAttention: true,
@@ -69,9 +69,9 @@ export function getOrderStageDisplay(
   }
   if (s === 'needs_admin_intervention') {
     return {
-      title: 'Reassigning Partner Shop',
-      shortLabel: 'Finding Shop',
-      subtitle: 'Operations team is assigning another nearby partner shop',
+      title: 'Confirming Fulfillment',
+      shortLabel: 'Processing',
+      subtitle: 'Gozi Store team is confirming your order fulfillment',
       stepIndex: 0,
       isTerminal: false,
       isAttention: true,
@@ -101,7 +101,7 @@ export function getOrderStageDisplay(
     return {
       title: stage === 'RIDER_PICKING_UP' ? 'Rider Picking Up' : 'Rider Assigned',
       shortLabel: 'Rider Assigned',
-      subtitle: 'Rider is heading to the partner shop to collect your order',
+      subtitle: 'Rider is heading to the store to collect your order',
       stepIndex: 2,
       isTerminal: false,
       isAttention: false,
@@ -114,7 +114,7 @@ export function getOrderStageDisplay(
           ? 'Packed • Waiting for Rider'
           : 'Packed & Ready for Pickup',
       shortLabel: 'Packed',
-      subtitle: 'Shop has packed your items and is waiting for rider pickup',
+      subtitle: 'Your order is packed and waiting for rider pickup',
       stepIndex: 1,
       isTerminal: false,
       isAttention: false,
@@ -122,9 +122,9 @@ export function getOrderStageDisplay(
   }
   if (s === 'preparing' || s === 'packing' || stage === 'PREPARING') {
     return {
-      title: 'Shop Preparing Your Order',
+      title: 'Preparing Your Order',
       shortLabel: 'Preparing',
-      subtitle: 'Partner shop is carefully picking and packing your items',
+      subtitle: 'Gozi Store is carefully picking and packing your items',
       stepIndex: 1,
       isTerminal: false,
       isAttention: false,
@@ -132,9 +132,9 @@ export function getOrderStageDisplay(
   }
   if (s === 'shop_accepted' || stage === 'SHOP_ACCEPTED') {
     return {
-      title: 'Shop Accepted Order',
-      shortLabel: 'Shop Accepted',
-      subtitle: 'Partner shop accepted your order and will start packing soon',
+      title: 'Order Confirmed',
+      shortLabel: 'Confirmed',
+      subtitle: 'Gozi Store confirmed your order and will start packing soon',
       stepIndex: 1,
       isTerminal: false,
       isAttention: false,
@@ -142,18 +142,18 @@ export function getOrderStageDisplay(
   }
   if (s === 'finding_shops' || stage === 'FINDING_SHOPS') {
     return {
-      title: 'Finding Nearby Shops',
-      shortLabel: 'Finding Shops',
-      subtitle: 'Matching your order with the closest open partner shops',
+      title: 'Processing Order',
+      shortLabel: 'Processing',
+      subtitle: 'Preparing your order at the nearest Gozi Store',
       stepIndex: 0,
       isTerminal: false,
       isAttention: false,
     };
   }
   return {
-    title: 'Waiting for Shop Acceptance',
-    shortLabel: 'Waiting for Shop',
-    subtitle: 'Your order has been sent to the partner shop for confirmation',
+    title: 'Order Placed',
+    shortLabel: 'Order Placed',
+    subtitle: 'Your order has been received by Gozi Store',
     stepIndex: 0,
     isTerminal: false,
     isAttention: false,
