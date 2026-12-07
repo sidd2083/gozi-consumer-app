@@ -27,11 +27,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   visible,
   onClose,
 }) => {
+  const { getItemQuantity, addToCart, removeFromCart } = useCart();
+
   if (!product) return null;
 
-  const { getItemQuantity, addToCart, removeFromCart } = useCart();
   const quantity = getItemQuantity(product.id);
-  const hasDiscount = product.mrp > product.sellingPrice;
+  const mrp = Number(product.mrp) || 0;
+  const sellingPrice = Number(product.sellingPrice) || 0;
+  const hasDiscount = mrp > sellingPrice && mrp > 0;
+  const primaryImage = Array.isArray(product.images) && product.images.length > 0 ? product.images[0] : null;
 
   return (
     <Modal
@@ -63,15 +67,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
             {/* Gallery Image */}
             <View style={styles.imageWrapper}>
-              <Image
-                source={{ uri: product.images[0] }}
-                style={styles.productImage}
-                resizeMode="contain"
-              />
+              {primaryImage ? (
+                <Image
+                  source={{ uri: primaryImage }}
+                  style={styles.productImage}
+                  resizeMode="contain"
+                />
+              ) : null}
               {hasDiscount && (
                 <View style={styles.discountBadge}>
                   <Text style={styles.discountText}>
-                    {product.discountPercent}% OFF
+                    {product.discountPercent || Math.round(((mrp - sellingPrice) / mrp) * 100)}% OFF
                   </Text>
                 </View>
               )}
@@ -80,7 +86,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             {/* Pack Size & Delivery Banner */}
             <View style={styles.badgeRow}>
               <View style={styles.unitBadge}>
-                <Text style={styles.unitText}>{product.unit}</Text>
+                <Text style={styles.unitText}>{product.unit || '1 Pack'}</Text>
               </View>
               <View style={styles.fastDeliveryBadge}>
                 <Clock size={12} color={colors.brandGreenDark} />
@@ -93,9 +99,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
             {/* Pricing Breakdown */}
             <View style={styles.priceRow}>
-              <Text style={styles.sellingPrice}>Rs. {product.sellingPrice}</Text>
+              <Text style={styles.sellingPrice}>Rs. {sellingPrice}</Text>
               {hasDiscount && (
-                <Text style={styles.mrpPrice}>MRP Rs. {product.mrp}</Text>
+                <Text style={styles.mrpPrice}>MRP Rs. {mrp}</Text>
               )}
             </View>
 
@@ -104,7 +110,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
             {/* Product Description */}
             <Text style={styles.sectionHeading}>Product Details</Text>
-            <Text style={styles.description}>{product.description}</Text>
+            <Text style={styles.description}>{product.description || ''}</Text>
 
             {/* Trust Assurances */}
             <View style={styles.assuranceBox}>
@@ -120,7 +126,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <View>
               <Text style={styles.bottomPriceLabel}>Total Price</Text>
               <Text style={styles.bottomPriceVal}>
-                Rs. {product.sellingPrice * (quantity > 0 ? quantity : 1)}
+                Rs. {sellingPrice * (quantity > 0 ? quantity : 1)}
               </Text>
             </View>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -27,31 +27,32 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [allProducts, setAllProducts] = useState<Product[]>([]);
-  const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   useEffect(() => {
+    let active = true;
     const unsub = subscribeProducts(null, (prods) => {
-      setAllProducts(prods);
-      setFilteredProducts(prods);
+      if (active) setAllProducts(prods || []);
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
+
+  const filteredProducts = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return allProducts;
+    return allProducts.filter(
+      (p) =>
+        (p.name || '').toLowerCase().includes(trimmed) ||
+        (p.description || '').toLowerCase().includes(trimmed) ||
+        (p.unit || '').toLowerCase().includes(trimmed)
+    );
+  }, [allProducts, query]);
 
   const handleSearch = (text: string) => {
     setQuery(text);
-    if (!text.trim()) {
-      setFilteredProducts(allProducts);
-      return;
-    }
-    const lower = text.toLowerCase();
-    const results = allProducts.filter(
-      (p) =>
-        p.name.toLowerCase().includes(lower) ||
-        p.description.toLowerCase().includes(lower) ||
-        p.unit.toLowerCase().includes(lower)
-    );
-    setFilteredProducts(results);
   };
 
   return (

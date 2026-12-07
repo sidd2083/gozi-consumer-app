@@ -126,7 +126,7 @@ export async function triggerOrderStatusNotification(orderNumber: string, status
     },
     rejected: {
       title: 'Order Rejected',
-      body: `Order #${orderNumber} could not be accepted by the shop.`,
+      body: `Order #${orderNumber} could not be accepted.`,
     },
     failed: {
       title: 'Order Failed',

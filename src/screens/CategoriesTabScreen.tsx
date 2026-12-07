@@ -35,12 +35,21 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({
   // Responsive 4-in-a-row column calculation on mobile (5-6 on tablets)
   const catCols = windowWidth >= 768 ? 6 : windowWidth >= 560 ? 5 : 4;
   const catGap = 8;
-  const catCardWidth = Math.floor((windowWidth - SCREEN_PADDING * 2 - catGap * (catCols - 1)) / catCols);
+  const catCardWidth = Math.max(
+    64,
+    Math.floor((windowWidth - SCREEN_PADDING * 2 - catGap * (catCols - 1)) / catCols)
+  );
 
   useEffect(() => {
-    const unsubSecs = subscribeSections((secs) => setSections(secs));
-    const unsub = subscribeCategories((cats) => setCategories(cats));
+    let active = true;
+    const unsubSecs = subscribeSections((secs) => {
+      if (active) setSections(secs);
+    });
+    const unsub = subscribeCategories((cats) => {
+      if (active) setCategories(cats);
+    });
     return () => {
+      active = false;
       unsubSecs();
       unsub();
     };
@@ -49,23 +58,6 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({
   useEffect(() => {
     setDrillCategoryId(initialCategoryId || null);
   }, [initialCategoryId]);
-
-  // If a category is drilled into, show split view
-  if (drillCategoryId) {
-    const activeCat = categories.find((c) => c.id === drillCategoryId);
-    return (
-      <CategorySplitScreen
-        category={activeCat || null}
-        allCategories={categories}
-        onBack={() => {
-          setDrillCategoryId(null);
-          onClearInitialCategory?.();
-        }}
-        onSelectCategory={(id) => setDrillCategoryId(id)}
-        onSelectProduct={onSelectProduct}
-      />
-    );
-  }
 
   const groupedCategories = useMemo(() => {
     const CANONICAL_FALLBACK_ORDER: Record<string, number> = {
@@ -83,8 +75,8 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({
     sections.forEach((s, idx) => {
       const orderVal = s.displayOrder ?? idx + 1;
       sectionOrderById.set(s.id, orderVal);
-      sectionOrderByName.set(s.name.toLowerCase().trim(), orderVal);
-      sectionNameById.set(s.id, s.name);
+      sectionOrderByName.set((s.name || '').toLowerCase().trim(), orderVal);
+      sectionNameById.set(s.id, s.name || '');
     });
 
     const groups: { [key: string]: { order: number; cats: Category[] } } = {};
@@ -115,6 +107,23 @@ export const CategoriesTabScreen: React.FC<CategoriesTabScreenProps> = ({
         cats: data.cats.sort((x, y) => (x.displayOrder || 0) - (y.displayOrder || 0)),
       }));
   }, [categories, sections]);
+
+  // If a category is drilled into, show split view (after all hooks so hook order never changes on back)
+  if (drillCategoryId) {
+    const activeCat = categories.find((c) => c.id === drillCategoryId);
+    return (
+      <CategorySplitScreen
+        category={activeCat || null}
+        allCategories={categories}
+        onBack={() => {
+          setDrillCategoryId(null);
+          onClearInitialCategory?.();
+        }}
+        onSelectCategory={(id) => setDrillCategoryId(id)}
+        onSelectProduct={onSelectProduct}
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>

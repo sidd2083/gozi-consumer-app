@@ -541,7 +541,7 @@ export async function placeOrder(
 
       if (allLiveShops.length > 0 && openShops.length === 0) {
         throw new Error(
-          'All nearby partner shops are currently closed or not accepting orders. Please try again shortly.'
+          'Our store is currently not accepting new orders. Please try again shortly.'
         );
       }
 
@@ -577,7 +577,7 @@ export async function placeOrder(
           for (let i = 0; i < candidatesPerItem.length; i++) {
             if (candidatesPerItem[i].length === 0) {
               throw new Error(
-                `"${liveCartItems[i].prod.name}" is out of stock or unavailable across all open nearby shops.`
+                `"${liveCartItems[i].prod.name}" is currently out of stock or unavailable nearby.`
               );
             }
           }
@@ -645,7 +645,7 @@ export async function placeOrder(
 
         if (!chosenPerItem) {
           throw new Error(
-            'No open nearby shop cluster within delivery limits can fulfill all items in your cart.'
+            'Unable to fulfill all items in your cart for delivery right now.'
           );
         }
 
@@ -764,7 +764,7 @@ export async function placeOrder(
           const available = Math.max(0, total - reserved);
           if (entry.inStock === false || available < info.qty) {
             throw new Error(
-              `Insufficient stock for "${info.name}" at ${s.shop.name} (available: ${available}).`
+              `Insufficient stock for "${info.name}" (available: ${available}).`
             );
           }
           nextShopStock[pid] = {

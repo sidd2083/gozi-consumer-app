@@ -30,11 +30,14 @@ export const ProductScreen: React.FC<ProductScreenProps> = ({
 }) => {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { getItemQuantity, addToCart, removeFromCart } = useCart();
+
+  if (!product) return null;
+
   const quantity = toSafePositiveInt(getItemQuantity(product.id), 0);
   const safeMrp = toSafeNumber(product.mrp, 0);
   const safeSellingPrice = toSafeNumber(product.sellingPrice, 0);
   const hasDiscount = safeMrp > safeSellingPrice && safeMrp > 0;
-  const primaryImage = product.images && product.images.length > 0 ? product.images[0] : null;
+  const primaryImage = Array.isArray(product.images) && product.images.length > 0 ? product.images[0] : null;
 
   // Responsive image stage height
   const stageHeight = Math.min(Math.round(windowWidth * 0.72), Math.round(windowHeight * 0.38), 340);
