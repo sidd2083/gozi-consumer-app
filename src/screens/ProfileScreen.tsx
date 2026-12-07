@@ -402,7 +402,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </ScrollView>
 
       {/* ================= MODAL 1: EDIT PROFILE ================= */}
-      <Modal visible={editProfileVisible} animationType="slide" transparent>
+      <Modal visible={editProfileVisible} animationType="slide" transparent onRequestClose={() => setEditProfileVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -462,7 +462,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </Modal>
 
       {/* ================= MODAL 2: ABOUT US ================= */}
-      <Modal visible={aboutUsVisible} animationType="slide" transparent>
+      <Modal visible={aboutUsVisible} animationType="slide" transparent onRequestClose={() => setAboutUsVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -507,7 +507,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </Modal>
 
       {/* ================= MODAL 3: CONTACT US ================= */}
-      <Modal visible={contactUsVisible} animationType="slide" transparent>
+      <Modal visible={contactUsVisible} animationType="slide" transparent onRequestClose={() => setContactUsVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -586,7 +586,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </Modal>
 
       {/* ================= MODAL 4: FAQS ================= */}
-      <Modal visible={faqVisible} animationType="slide" transparent>
+      <Modal visible={faqVisible} animationType="slide" transparent onRequestClose={() => setFaqVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>

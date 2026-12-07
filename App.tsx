@@ -101,11 +101,17 @@ function MainAppShell() {
     return false;
   };
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', handleStepBack);
-    return () => sub.remove();
-  });
+  const handleStepBackRef = useRef(handleStepBack);
+  handleStepBackRef.current = handleStepBack;
 
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () =>
+      handleStepBackRef.current()
+    );
+    return () => sub.remove();
+  }, []);
+
+  const prevHasOverlayRef = useRef(false);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const hasOverlay =
@@ -117,15 +123,10 @@ function MainAppShell() {
       !!activeSectionShell ||
       activeTab !== 'home';
 
-    if (hasOverlay) {
+    if (hasOverlay && !prevHasOverlayRef.current) {
       window.history.pushState({ goziNav: true }, '');
     }
-
-    const onPopState = () => {
-      handleStepBack();
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    prevHasOverlayRef.current = hasOverlay;
   }, [
     addressModalVisible,
     selectedProduct,
@@ -135,6 +136,15 @@ function MainAppShell() {
     activeSectionShell,
     activeTab,
   ]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onPopState = () => {
+      handleStepBackRef.current();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Scroll Reactive Dock Animation (Zepto Style)
   const dockAnim = useRef(new Animated.Value(0)).current;
