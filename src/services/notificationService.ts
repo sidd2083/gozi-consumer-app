@@ -48,6 +48,14 @@ export async function triggerOrderStatusNotification(orderNumber: string, status
   if (Platform.OS === 'web') return;
 
   const messages: Partial<Record<OrderStatus, { title: string; body: string }>> = {
+    pending_admin_approval: {
+      title: 'Order Placed!',
+      body: `Your Gozi order #${orderNumber} has been received and is awaiting confirmation.`,
+    },
+    pending_shop_acceptance: {
+      title: 'Order Approved!',
+      body: `Gozi Store is confirming your order #${orderNumber}.`,
+    },
     pending: {
       title: 'Order Confirmed!',
       body: `Your Gozi order #${orderNumber} has been received by Gozi Store.`,
@@ -111,6 +119,10 @@ export async function triggerOrderStatusNotification(orderNumber: string, status
     on_the_way: {
       title: 'On The Way!',
       body: `Your rider is heading to your delivery location.`,
+    },
+    out_for_delivery: {
+      title: 'On The Way!',
+      body: `Your rider picked up order #${orderNumber} and is on the way to you.`,
     },
     reached: {
       title: 'Rider Arrived!',

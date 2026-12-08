@@ -12,7 +12,6 @@ import { db, isFirebaseConnected } from './firebase';
 import { calculateDistanceKm, DARK_STORE_COORDS } from '../utils/geo';
 import { toSafeNumber, toSafePositiveInt } from '../utils/numberUtils';
 import {
-  evaluateShopAvailability,
   isOrderActive,
   stripUndefinedDeep,
 } from '../utils/orderStateMachine';
@@ -28,8 +27,6 @@ import {
   Order,
   OrderStatus,
   DepartmentName,
-  Shop,
-  PickupStop,
   StoreSection,
 } from '../types';
 
@@ -331,12 +328,12 @@ export function subscribeProducts(
 }
 
 /**
- * Place a new Order using Firestore runTransaction:
- * 1. Idempotent via idempotencyKey (prevents duplicate orders/subOrders on double-taps/retries)
+ * Stage 1 — Customer Places Order (Admin-First Gated Flow):
+ * 1. Idempotent via idempotencyKey (prevents duplicate orders on double-taps/retries)
  * 2. Checks store open status & generates sequential G-xxxx orderNumber atomically
- * 3. Live-reads master products & partner shops inside runTransaction
- * 4. Strictly enforces shop availability (isActive, isOpen, isAcceptingOrders, operating hours, temp closure)
- * 5. Reserves shop stock atomically & writes subOrders + stockLogs + parent Order
+ * 3. Live-reads master products inside runTransaction & computes authoritative bill
+ * 4. Saves order with status = 'pending_admin_approval'
+ * 5. Does NOT notify/assign shops or riders yet (Admin must approve first)
  */
 export async function placeOrder(
   orderData: Omit<Order, 'id' | 'createdAt' | 'updatedAt'>
@@ -346,25 +343,10 @@ export async function placeOrder(
     : '';
   const orderId = cleanKey ? `ORD-${cleanKey}` : 'ORD-' + Math.floor(100000 + Math.random() * 900000);
   const now = new Date().toISOString();
-  const nowDate = new Date();
 
   if (isFirebaseConnected && db) {
     const custLat = toSafeNumber(orderData.deliveryAddress?.lat, DARK_STORE_COORDS.lat);
     const custLng = toSafeNumber(orderData.deliveryAddress?.lng, DARK_STORE_COORDS.lng);
-
-    // Pre-fetch shop and rider candidate IDs so we can tx.get() them inside runTransaction
-    const [shopsListSnap, ridersListSnap] = await Promise.all([
-      getDocs(collection(db, 'shops')),
-      getDocs(collection(db, 'riders')),
-    ]);
-
-    const candidateShopIds = shopsListSnap.docs.map((d) => d.id);
-    const candidateRiderIds = ridersListSnap.docs
-      .filter((d) => {
-        const r = d.data();
-        return r.isActive === true && r.status === 'online' && !r.currentOrderId;
-      })
-      .map((d) => d.id);
 
     let createdOrderForCache: Order | null = null;
 
@@ -372,7 +354,6 @@ export async function placeOrder(
       const orderRef = doc(db!, 'orders', orderId);
       const existingOrderSnap = await tx.get(orderRef);
       if (existingOrderSnap.exists()) {
-        // Idempotent retry: order already created
         createdOrderForCache = {
           id: existingOrderSnap.id,
           ...(existingOrderSnap.data() as Omit<Order, 'id'>),
@@ -392,25 +373,13 @@ export async function placeOrder(
         throw new Error('Gozi store is currently closed and not accepting new orders.');
       }
 
-      const routingCfg = {
-        maxShopClusterDistanceKm: toSafeNumber(appConfigData?.routingConfig?.maxShopClusterDistanceKm, 4),
-        maxCustomerDistanceKm: toSafeNumber(appConfigData?.routingConfig?.maxCustomerDistanceKm, 8),
-        maxDeliveryTimeMinutes: toSafeNumber(appConfigData?.routingConfig?.maxDeliveryTimeMinutes, 45),
-        maxShopsPerOrder: toSafePositiveInt(appConfigData?.routingConfig?.maxShopsPerOrder, 3),
-        shopAcceptanceTimeoutSeconds: toSafePositiveInt(
-          appConfigData?.routingConfig?.shopAcceptanceTimeoutSeconds,
-          120
-        ),
-      };
-
-      // Generate sequential orderNumber atomically
       const currentOrderSeq = countersSnap.exists()
         ? toSafePositiveInt(countersSnap.data()?.lastOrderNumber, 1000)
         : 1000;
       const nextOrderSeq = currentOrderSeq + 1;
       const sequentialOrderNumber = `G-${nextOrderSeq}`;
 
-      // 1. Live-read all master products in cart
+      // Live-read master products to validate availability and authoritative pricing
       const itemProductIds = Array.from(
         new Set(orderData.items.map((i) => i.productId).filter(Boolean))
       );
@@ -424,79 +393,7 @@ export async function placeOrder(
         }
       }
 
-      // 2. Live-read all candidate shops inside transaction and enforce strict availability
-      const shopSnaps = await Promise.all(
-        candidateShopIds.map((sid) => tx.get(doc(db!, 'shops', sid)))
-      );
-      const allLiveShops = shopSnaps
-        .filter((s) => s.exists())
-        .map((s) => ({ id: s.id, ...(s.data() as Omit<Shop, 'id'>) } as Shop));
-
-      const openShops = allLiveShops
-        .filter((s) => {
-          const avail = evaluateShopAvailability(s, nowDate);
-          if (!avail.eligible) return false;
-          const dist = calculateDistanceKm(custLat, custLng, Number(s.latitude), Number(s.longitude));
-          return dist <= routingCfg.maxCustomerDistanceKm;
-        })
-        .map((s) => ({
-          shop: s,
-          distKm: calculateDistanceKm(custLat, custLng, Number(s.latitude), Number(s.longitude)),
-        }))
-        .sort((a, b) => a.distKm - b.distKm);
-
-      // 3. Live-read candidate riders
-      const riderSnaps = await Promise.all(
-        candidateRiderIds.map((rid) => tx.get(doc(db!, 'riders', rid)))
-      );
-      const availableRiders = riderSnaps
-        .filter((r) => r.exists())
-        .map((r) => ({ id: r.id, ...(r.data() as any) }))
-        .filter((r) => r.isActive === true && r.status === 'online' && !r.currentOrderId)
-        .sort((a, b) => {
-          const dA = calculateDistanceKm(
-            custLat,
-            custLng,
-            toSafeNumber(a.lat, DARK_STORE_COORDS.lat),
-            toSafeNumber(a.lng, DARK_STORE_COORDS.lng)
-          );
-          const dB = calculateDistanceKm(
-            custLat,
-            custLng,
-            toSafeNumber(b.lat, DARK_STORE_COORDS.lat),
-            toSafeNumber(b.lng, DARK_STORE_COORDS.lng)
-          );
-          return dA - dB;
-        });
-
-      const shopCarriesItem = (shop: Shop, prod: Product, neededQty: number) => {
-        const catMatch = (shop.assignedCategories || []).includes(prod.categoryId);
-        const prodMatch = (shop.assignedProductIds || []).includes(prod.id);
-        if (!catMatch && !prodMatch) {
-          return { ok: false, price: toSafeNumber(prod.sellingPrice, 0) };
-        }
-
-        const entry = shop.shopStock?.[prod.id];
-        if (entry) {
-          const total = toSafePositiveInt(entry.stockCount, 0);
-          const reserved = toSafePositiveInt(entry.reservedCount, 0);
-          const available = Math.max(0, total - reserved);
-          const inStock = entry.inStock !== false && available >= neededQty;
-          const unitPrice =
-            entry.priceOverride != null && toSafeNumber(entry.priceOverride, 0) > 0
-              ? toSafeNumber(entry.priceOverride, 0)
-              : toSafeNumber(prod.sellingPrice, 0);
-          return { ok: inStock, price: unitPrice };
-        }
-
-        const rawStockQty = (prod as any).stockQuantity;
-        const trackMaster = (prod as any).trackStock && typeof rawStockQty === 'number';
-        const masterOk = prod.inStock !== false && (!trackMaster || rawStockQty >= neededQty);
-        return { ok: masterOk, price: toSafeNumber(prod.sellingPrice, 0) };
-      };
-
-      // Validate live products first
-      const liveCartItems: Array<{ reqItem: Order['items'][number]; prod: Product; qty: number }> = [];
+      const verifiedItems: Order['items'] = [];
       for (const reqItem of orderData.items) {
         const qty = toSafePositiveInt(reqItem.qty, 1);
         if (qty <= 0) {
@@ -506,357 +403,26 @@ export async function placeOrder(
         if (!liveProd) {
           throw new Error(`"${reqItem.name}" is no longer available in catalog.`);
         }
-        if (liveProd.isHidden) {
+        if (liveProd.isHidden || liveProd.inStock === false) {
           throw new Error(`"${liveProd.name}" is currently unavailable.`);
         }
-        liveCartItems.push({ reqItem, prod: liveProd, qty });
+        const unitPrice = toSafeNumber(liveProd.sellingPrice, reqItem.price);
+        verifiedItems.push({
+          productId: liveProd.id,
+          name: liveProd.name,
+          unit: liveProd.unit || reqItem.unit,
+          price: unitPrice,
+          costPrice: toSafeNumber((liveProd as any).costPrice, unitPrice * 0.8),
+          qty,
+          imageUrl: liveProd.images?.[0] || reqItem.imageUrl || '',
+          categoryId: liveProd.categoryId,
+          categoryName: (liveProd as any).categoryName || '',
+        });
       }
 
-      if (liveCartItems.length === 0) {
+      if (verifiedItems.length === 0) {
         throw new Error('Your cart is empty.');
       }
-
-      const verifiedItems: Order['items'] = [];
-      const stopsMap = new Map<
-        string,
-        {
-          shop: Shop;
-          distKm: number;
-          items: Array<{
-            productId: string;
-            name: string;
-            imageUrl: string;
-            unit: string;
-            qty: number;
-            unitPrice: number;
-            costPrice: number;
-            categoryId?: string;
-            categoryName?: string;
-          }>;
-          subtotal: number;
-        }
-      >();
-      const productStockMutations = new Map<string, { nextQty: number; inStock: boolean }>();
-      let estimatedDeliveryMinutes = toSafePositiveInt(appConfigData?.estimatedMinutes, 12);
-
-      if (allLiveShops.length > 0 && openShops.length === 0) {
-        throw new Error(
-          'Our store is currently not accepting new orders. Please try again shortly.'
-        );
-      }
-
-      if (openShops.length > 0) {
-        // 1. Evaluate single-shop candidates sorted by estimated delivery time (prepTime + travel)
-        const singleShopCandidates = openShops
-          .filter(({ shop }) =>
-            liveCartItems.every(({ prod, qty }) => shopCarriesItem(shop, prod, qty).ok)
-          )
-          .map(({ shop, distKm }) => {
-            const prep = toSafePositiveInt(shop.prepTimeMinutes, 10);
-            const estMins = Math.round(prep + distKm * 2.5);
-            return { shop, distKm, estMins };
-          })
-          .filter((c) => c.estMins <= routingCfg.maxDeliveryTimeMinutes)
-          .sort((a, b) => a.estMins - b.estMins);
-
-        let chosenPerItem: Array<{ shop: Shop; distKm: number; unitPrice: number }> | null = null;
-
-        if (singleShopCandidates.length > 0) {
-          const best = singleShopCandidates[0];
-          estimatedDeliveryMinutes = Math.max(8, best.estMins);
-          chosenPerItem = liveCartItems.map(({ prod, qty }) => ({
-            shop: best.shop,
-            distKm: best.distKm,
-            unitPrice: shopCarriesItem(best.shop, prod, qty).price,
-          }));
-        } else {
-          // 2. Multi-shop cluster search: evaluate overall pickup route & cluster limits
-          const candidatesPerItem = liveCartItems.map(({ prod, qty }) =>
-            openShops.filter(({ shop }) => shopCarriesItem(shop, prod, qty).ok).slice(0, 6)
-          );
-          for (let i = 0; i < candidatesPerItem.length; i++) {
-            if (candidatesPerItem[i].length === 0) {
-              throw new Error(
-                `"${liveCartItems[i].prod.name}" is currently out of stock or unavailable nearby.`
-              );
-            }
-          }
-
-          let bestClusterScore = Infinity;
-          const currentAssign: Array<{ shop: Shop; distKm: number }> = [];
-          let iterations = 0;
-
-          const dfs = (idx: number) => {
-            if (iterations > 400) return;
-            if (idx === candidatesPerItem.length) {
-              iterations++;
-              const uniqueShops = Array.from(
-                new Map(currentAssign.map((c) => [c.shop.id, c])).values()
-              );
-              if (uniqueShops.length > routingCfg.maxShopsPerOrder) return;
-              for (let i = 0; i < uniqueShops.length; i++) {
-                for (let j = i + 1; j < uniqueShops.length; j++) {
-                  const pairDist = calculateDistanceKm(
-                    Number(uniqueShops[i].shop.latitude),
-                    Number(uniqueShops[i].shop.longitude),
-                    Number(uniqueShops[j].shop.latitude),
-                    Number(uniqueShops[j].shop.longitude)
-                  );
-                  if (pairDist > routingCfg.maxShopClusterDistanceKm) return;
-                }
-              }
-              const sorted = [...uniqueShops].sort((a, b) => b.distKm - a.distKm);
-              let routeKm = 0;
-              for (let i = 0; i < sorted.length - 1; i++) {
-                routeKm += calculateDistanceKm(
-                  Number(sorted[i].shop.latitude),
-                  Number(sorted[i].shop.longitude),
-                  Number(sorted[i + 1].shop.latitude),
-                  Number(sorted[i + 1].shop.longitude)
-                );
-              }
-              routeKm += sorted[sorted.length - 1].distKm;
-              const maxPrep = Math.max(
-                ...uniqueShops.map((u) => toSafePositiveInt(u.shop.prepTimeMinutes, 10))
-              );
-              const estMins = Math.round(maxPrep + routeKm * 2.5 + (uniqueShops.length - 1) * 3);
-              if (estMins <= routingCfg.maxDeliveryTimeMinutes && estMins < bestClusterScore) {
-                bestClusterScore = estMins;
-                chosenPerItem = currentAssign.map((c, i) => ({
-                  shop: c.shop,
-                  distKm: c.distKm,
-                  unitPrice: shopCarriesItem(c.shop, liveCartItems[i].prod, liveCartItems[i].qty)
-                    .price,
-                }));
-              }
-              return;
-            }
-            for (const cand of candidatesPerItem[idx]) {
-              currentAssign.push(cand);
-              dfs(idx + 1);
-              currentAssign.pop();
-            }
-          };
-          dfs(0);
-          if (bestClusterScore < Infinity) {
-            estimatedDeliveryMinutes = Math.max(10, bestClusterScore);
-          }
-        }
-
-        if (!chosenPerItem) {
-          throw new Error(
-            'Unable to fulfill all items in your cart for delivery right now.'
-          );
-        }
-
-        liveCartItems.forEach(({ reqItem, prod, qty }, idx) => {
-          const picked = chosenPerItem![idx];
-          const unitPrice = picked.unitPrice;
-          const costPrice = toSafeNumber((prod as any).costPrice, unitPrice * 0.8);
-          const imageUrl = prod.images?.[0] || reqItem.imageUrl || '';
-          const categoryName = (prod as any).categoryName || '';
-
-          verifiedItems.push({
-            productId: prod.id,
-            name: prod.name,
-            unit: prod.unit || reqItem.unit,
-            price: unitPrice,
-            costPrice,
-            qty,
-            imageUrl,
-            categoryId: prod.categoryId,
-            categoryName,
-            shopId: picked.shop.id,
-            shopName: picked.shop.name,
-          });
-
-          const existingStop = stopsMap.get(picked.shop.id);
-          const stopItem = {
-            productId: prod.id,
-            name: prod.name,
-            imageUrl,
-            unit: prod.unit || reqItem.unit,
-            qty,
-            unitPrice,
-            costPrice,
-            categoryId: prod.categoryId,
-            categoryName,
-          };
-          if (existingStop) {
-            existingStop.items.push(stopItem);
-            existingStop.subtotal += unitPrice * qty;
-          } else {
-            stopsMap.set(picked.shop.id, {
-              shop: picked.shop,
-              distKm: picked.distKm,
-              items: [stopItem],
-              subtotal: unitPrice * qty,
-            });
-          }
-        });
-      } else {
-        // Only reached when zero partner shops exist in Firestore at all
-        for (const { reqItem, prod, qty } of liveCartItems) {
-          if (prod.inStock === false) {
-            throw new Error(`"${prod.name}" is currently out of stock.`);
-          }
-          const rawStockQty = (prod as any).stockQuantity;
-          if ((prod as any).trackStock && typeof rawStockQty === 'number') {
-            if (rawStockQty < qty) {
-              throw new Error(`Only ${rawStockQty} left for "${prod.name}".`);
-            }
-            const nextQty = Math.max(0, rawStockQty - qty);
-            productStockMutations.set(prod.id, {
-              nextQty,
-              inStock: nextQty > 0,
-            });
-          }
-          const unitPrice = toSafeNumber(prod.sellingPrice, reqItem.price);
-          verifiedItems.push({
-            productId: prod.id,
-            name: prod.name,
-            unit: prod.unit || reqItem.unit,
-            price: unitPrice,
-            costPrice: toSafeNumber((prod as any).costPrice, unitPrice * 0.8),
-            qty,
-            imageUrl: prod.images?.[0] || reqItem.imageUrl || '',
-            categoryId: prod.categoryId,
-            categoryName: (prod as any).categoryName || '',
-          });
-        }
-      }
-
-      // Build ordered pickupStops, reserve stock atomically on each shop, and build subOrders
-      const sortedStops = Array.from(stopsMap.values()).sort((a, b) => b.distKm - a.distKm);
-      let platformFeeTotal = 0;
-      const subOrderDocs: Array<{ id: string; data: any }> = [];
-      const acceptanceDeadlineAt = new Date(
-        nowDate.getTime() + routingCfg.shopAcceptanceTimeoutSeconds * 1000
-      ).toISOString();
-
-      const pickupStops: PickupStop[] = sortedStops.map((s, index) => {
-        const feePercent = toSafeNumber(s.shop.platformFeePercent, 10);
-        const feeFlat = toSafeNumber(s.shop.platformFeeFlat, 0);
-        const platformFee = Math.round((s.subtotal * feePercent) / 100 + feeFlat);
-        const shopPayout = Math.max(0, s.subtotal - platformFee);
-        platformFeeTotal += platformFee;
-
-        // Reserve stock on shop atomically
-        const nextShopStock = { ...(s.shop.shopStock || {}) };
-        let modifiedShopStock = false;
-        const aggregatedQtyByProduct = new Map<string, { qty: number; name: string }>();
-        for (const it of s.items) {
-          const prev = aggregatedQtyByProduct.get(it.productId);
-          aggregatedQtyByProduct.set(it.productId, {
-            qty: (prev?.qty || 0) + it.qty,
-            name: it.name,
-          });
-        }
-
-        for (const [pid, info] of aggregatedQtyByProduct.entries()) {
-          const entry = nextShopStock[pid] || {
-            inStock: true,
-            stockCount: 20,
-            reservedCount: 0,
-          };
-          const total = toSafePositiveInt(entry.stockCount, 0);
-          const reserved = toSafePositiveInt(entry.reservedCount, 0);
-          const available = Math.max(0, total - reserved);
-          if (entry.inStock === false || available < info.qty) {
-            throw new Error(
-              `Insufficient stock for "${info.name}" (available: ${available}).`
-            );
-          }
-          nextShopStock[pid] = {
-            ...entry,
-            reservedCount: reserved + info.qty,
-            updatedAt: now,
-          };
-          modifiedShopStock = true;
-
-          const logRef = doc(collection(db!, 'stockLogs'));
-          tx.set(logRef, {
-            id: logRef.id,
-            shopId: s.shop.id,
-            productId: pid,
-            productName: info.name,
-            delta: -info.qty,
-            previousStock: available,
-            newStock: available - info.qty,
-            reason: 'ORDER_ACCEPTED_RESERVE',
-            actorUid: orderData.userId || 'consumer',
-            referenceId: `SUB-${orderId}-${index + 1}`,
-            createdAt: now,
-          });
-        }
-
-        if (modifiedShopStock) {
-          tx.update(doc(db!, 'shops', s.shop.id), {
-            shopStock: nextShopStock,
-            updatedAt: now,
-          });
-        }
-
-        const subId = `SUB-${orderId}-${index + 1}`;
-        subOrderDocs.push({
-          id: subId,
-          data: stripUndefinedDeep({
-            id: subId,
-            subOrderNumber: `${sequentialOrderNumber}-S${index + 1}`,
-            parentOrderId: orderId,
-            parentOrderNumber: sequentialOrderNumber,
-            shopId: s.shop.id,
-            shopName: s.shop.name,
-            shopPhone: s.shop.phone || '',
-            shopAddress: s.shop.address || '',
-            shopLat: toSafeNumber(s.shop.latitude, DARK_STORE_COORDS.lat),
-            shopLng: toSafeNumber(s.shop.longitude, DARK_STORE_COORDS.lng),
-            stopOrder: index + 1,
-            customerName: orderData.customerName,
-            customerPhone: orderData.customerPhone,
-            deliveryAddress: {
-              fullAddress: orderData.deliveryAddress?.fullAddress || 'Hetauda, Nepal',
-              landmark: orderData.deliveryAddress?.landmark || '',
-              lat: custLat,
-              lng: custLng,
-            },
-            items: s.items.map((it) => ({
-              ...it,
-              subtotal: it.unitPrice * it.qty,
-            })),
-            subtotal: s.subtotal,
-            platformFee,
-            shopEarnings: shopPayout,
-            status: 'PENDING_ACCEPTANCE',
-            stockReserved: true,
-            stockCommitted: false,
-            acceptanceDeadlineAt,
-            riderId: null,
-            createdAt: now,
-            updatedAt: now,
-          }),
-        });
-
-        return {
-          stopOrder: index + 1,
-          shopId: s.shop.id,
-          shopName: s.shop.name,
-          address: s.shop.address || '',
-          lat: toSafeNumber(s.shop.latitude, DARK_STORE_COORDS.lat),
-          lng: toSafeNumber(s.shop.longitude, DARK_STORE_COORDS.lng),
-          phone: s.shop.phone || '',
-          items: s.items.map((it) => ({
-            productId: it.productId,
-            name: it.name,
-            qty: it.qty,
-            unitPrice: it.unitPrice,
-          })),
-          subtotal: s.subtotal,
-          platformFee,
-          shopPayout,
-          pickedUp: false,
-        };
-      });
 
       const authoritativeItemTotal = verifiedItems.reduce(
         (sum, item) => sum + toSafeNumber(item.price, 0) * toSafePositiveInt(item.qty, 1),
@@ -870,9 +436,16 @@ export async function placeOrder(
         freeAbove > 0 && authoritativeItemTotal >= freeAbove ? 0 : baseDeliveryFee;
       const authoritativeGrandTotal = authoritativeItemTotal + authoritativeDeliveryFee;
 
-      const chosenRider = subOrderDocs.length === 0 ? availableRiders[0] || null : null;
-      const initialStatus: OrderStatus =
-        subOrderDocs.length > 0 ? 'pending' : chosenRider ? 'pending' : 'queued_for_rider';
+      const distKm = calculateDistanceKm(
+        DARK_STORE_COORDS.lat,
+        DARK_STORE_COORDS.lng,
+        custLat,
+        custLng
+      );
+      const estimatedDeliveryMinutes = Math.max(
+        8,
+        toSafePositiveInt(appConfigData?.estimatedMinutes, Math.round(6 + distKm * 2.5))
+      );
 
       const fullOrder: Order = stripUndefinedDeep({
         ...orderData,
@@ -893,44 +466,25 @@ export async function placeOrder(
         },
         paymentMethod: 'COD',
         paymentStatus: 'pending',
-        status: initialStatus,
-        fulfillmentStage:
-          subOrderDocs.length > 0 ? 'WAITING_FOR_SHOP_ACCEPTANCE' : 'ORDER_PLACED',
-        riderId: chosenRider ? chosenRider.id : null,
-        riderName: chosenRider ? chosenRider.name : null,
-        riderPhone: chosenRider ? chosenRider.phone : null,
-        riderDetails: chosenRider
-          ? {
-              id: chosenRider.riderNumber || chosenRider.id,
-              name: chosenRider.name,
-              phone: chosenRider.phone,
-              vehicleNumber: chosenRider.vehicleNumber || '',
-              photoUrl: chosenRider.photoUrl || '',
-              lat: toSafeNumber(chosenRider.lat, DARK_STORE_COORDS.lat),
-              lng: toSafeNumber(chosenRider.lng, DARK_STORE_COORDS.lng),
-            }
-          : null,
-        shopIds: pickupStops.map((s) => s.shopId),
-        subOrderIds: subOrderDocs.map((s) => s.id),
-        pickupStops,
-        platformFeeTotal,
+        status: 'pending_admin_approval',
+        fulfillmentStage: 'PENDING_ADMIN_APPROVAL',
+        adminApprovalStatus: 'PENDING',
+        riderId: null,
+        riderName: null,
+        riderPhone: null,
+        riderDetails: null,
+        shopIds: [],
+        subOrderIds: [],
+        pickupStops: [],
+        platformFeeTotal: 0,
         deliveryEtaMinutes: estimatedDeliveryMinutes,
-        assignmentAttempts: sortedStops.map((s, idx) => ({
-          shopId: s.shop.id,
-          shopName: s.shop.name,
-          subOrderId: subOrderDocs[idx].id,
-          status: 'PENDING',
-          attemptedAt: now,
-        })),
+        assignmentAttempts: [],
         timeline: [
           {
-            status: initialStatus,
-            stage: subOrderDocs.length > 0 ? 'WAITING_FOR_SHOP_ACCEPTANCE' : 'ORDER_PLACED',
+            status: 'pending_admin_approval',
+            stage: 'PENDING_ADMIN_APPROVAL',
             title: 'Order Placed',
-            description:
-              subOrderDocs.length > 0
-                ? `Routed to ${sortedStops.map((s) => s.shop.name).join(', ')}`
-                : 'Order received by Gozi Hub',
+            description: 'Order saved and awaiting Gozi admin approval before shop dispatch',
             actor: orderData.userId || 'customer',
             at: now,
           },
@@ -947,23 +501,6 @@ export async function placeOrder(
         },
         { merge: true }
       );
-      for (const sub of subOrderDocs) {
-        tx.set(doc(db!, 'subOrders', sub.id), sub.data);
-      }
-      for (const [prodId, prodMut] of productStockMutations.entries()) {
-        tx.update(doc(db!, 'products', prodId), {
-          stockQuantity: prodMut.nextQty,
-          inStock: prodMut.inStock,
-          updatedAt: now,
-        });
-      }
-      if (chosenRider) {
-        tx.update(doc(db!, 'riders', chosenRider.id), {
-          status: 'busy',
-          currentOrderId: orderId,
-          updatedAt: now,
-        });
-      }
       tx.set(orderRef, fullOrder);
       createdOrderForCache = fullOrder;
     });
@@ -972,15 +509,16 @@ export async function placeOrder(
       upsertCachedUserOrder(orderData.userId, createdOrderForCache);
     }
 
-    console.log('[Gozii DataService] Transactional order placed:', orderId);
+    console.log('[Gozii DataService] Stage 1 order placed (pending_admin_approval):', orderId);
     return orderId;
   }
 
   const fullOrder: Order = {
     ...orderData,
     id: orderId,
-    status: 'pending',
-    fulfillmentStage: 'WAITING_FOR_SHOP_ACCEPTANCE',
+    status: 'pending_admin_approval',
+    fulfillmentStage: 'PENDING_ADMIN_APPROVAL',
+    adminApprovalStatus: 'PENDING',
     createdAt: now,
     updatedAt: now,
   };

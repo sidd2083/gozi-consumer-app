@@ -87,7 +87,7 @@ export function getOrderStageDisplay(
       isAttention: false,
     };
   }
-  if (s === 'on_the_way' || s === 'picked_up' || stage === 'PICKED_UP' || stage === 'ON_THE_WAY' || stage === 'DELIVERY_IN_PROGRESS') {
+  if (s === 'on_the_way' || s === 'out_for_delivery' || s === 'picked_up' || stage === 'PICKED_UP' || stage === 'ON_THE_WAY' || stage === 'DELIVERY_IN_PROGRESS') {
     return {
       title: s === 'picked_up' || stage === 'PICKED_UP' ? 'Picked Up by Rider' : 'On The Way',
       shortLabel: 'On the Way',
@@ -145,6 +145,26 @@ export function getOrderStageDisplay(
       title: 'Processing Order',
       shortLabel: 'Processing',
       subtitle: 'Preparing your order at the nearest Gozi Store',
+      stepIndex: 0,
+      isTerminal: false,
+      isAttention: false,
+    };
+  }
+  if (s === 'pending_admin_approval' || stage === 'PENDING_ADMIN_APPROVAL') {
+    return {
+      title: 'Order Placed',
+      shortLabel: 'Pending Review',
+      subtitle: 'Order received and awaiting Gozi confirmation',
+      stepIndex: 0,
+      isTerminal: false,
+      isAttention: false,
+    };
+  }
+  if (s === 'pending_shop_acceptance' || s === 'pending_acceptance') {
+    return {
+      title: 'Confirming Your Order',
+      shortLabel: 'Confirming',
+      subtitle: 'Gozi Store is confirming item availability',
       stepIndex: 0,
       isTerminal: false,
       isAttention: false,
