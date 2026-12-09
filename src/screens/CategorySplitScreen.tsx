@@ -37,20 +37,33 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({
   const [activeSubCat, setActiveSubCat] = useState<string>('All');
 
   // Responsive 2-column card width inside right feed
-  const columnCardWidth = Math.floor((windowWidth - LEFT_RAIL_WIDTH - 24) / 2);
+  const columnCardWidth = Math.max(120, Math.floor((windowWidth - LEFT_RAIL_WIDTH - 24) / 2));
 
   useEffect(() => {
+    let active = true;
     setActiveSubCat('All');
     if (category?.id) {
-      const unsub = subscribeProducts(category.id, (prods) => setProducts(prods));
-      return () => unsub();
+      const unsub = subscribeProducts(category.id, (prods) => {
+        if (active) setProducts(prods || []);
+      });
+      return () => {
+        active = false;
+        unsub();
+      };
     }
+    setProducts([]);
+    return () => {
+      active = false;
+    };
   }, [category?.id]);
 
   const subCategories = useMemo(() => {
-    const raw = category?.subCategories || [];
-    if (raw.length === 0) return [];
-    return ['All', ...raw.filter((s) => s.toLowerCase() !== 'all')];
+    const raw = Array.isArray(category?.subCategories) ? category.subCategories : [];
+    const cleaned = raw.filter(
+      (s): s is string => typeof s === 'string' && s.trim().length > 0 && s.trim().toLowerCase() !== 'all'
+    );
+    if (cleaned.length === 0) return [];
+    return ['All', ...cleaned];
   }, [category]);
 
   const filteredProducts = useMemo(() => {

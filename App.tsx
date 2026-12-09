@@ -121,6 +121,7 @@ function MainAppShell() {
       searchOpen ||
       !!trackingOrderId ||
       !!activeSectionShell ||
+      (activeTab === 'categories' && !!selectedCategoryId) ||
       activeTab !== 'home';
 
     if (hasOverlay && !prevHasOverlayRef.current) {
@@ -135,6 +136,7 @@ function MainAppShell() {
     trackingOrderId,
     activeSectionShell,
     activeTab,
+    selectedCategoryId,
   ]);
 
   useEffect(() => {

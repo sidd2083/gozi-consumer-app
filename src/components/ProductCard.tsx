@@ -50,11 +50,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress, widt
     >
       {/* Product Image */}
       <View style={styles.imageContainer}>
-        <Image
-          source={{ uri: product.images[0] }}
-          style={styles.image}
-          resizeMode="contain"
-        />
+        {product.images?.[0] ? (
+          <Image
+            source={{ uri: product.images[0] }}
+            style={styles.image}
+            resizeMode="contain"
+          />
+        ) : null}
 
         {hasDiscount && (
           <View style={styles.discountBadge}>

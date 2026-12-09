@@ -97,6 +97,8 @@ export interface CartItem {
 }
 
 export type OrderStatus =
+  | 'pending_admin_approval'
+  | 'pending_shop_acceptance'
   | 'pending'
   | 'placed'
   | 'finding_shops'
@@ -113,6 +115,7 @@ export type OrderStatus =
   | 'handover'
   | 'picked_up'
   | 'on_the_way'
+  | 'out_for_delivery'
   | 'reached'
   | 'delivered'
   | 'rejected'
@@ -120,6 +123,7 @@ export type OrderStatus =
   | 'failed';
 
 export type FulfillmentStage =
+  | 'PENDING_ADMIN_APPROVAL'
   | 'ORDER_PLACED'
   | 'FINDING_SHOPS'
   | 'WAITING_FOR_SHOP_ACCEPTANCE'
@@ -260,6 +264,12 @@ export interface Order {
   platformFeeTotal?: number;
   deliveryEtaMinutes?: number;
   idempotencyKey?: string;
+  adminApprovalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  adminApprovedBy?: string;
+  adminApprovedAt?: string;
+  adminRejectedBy?: string;
+  adminRejectedAt?: string;
+  adminRejectionReason?: string;
   failureReason?: string;
   cancelReason?: string;
   timeline?: OrderTimelineEvent[];

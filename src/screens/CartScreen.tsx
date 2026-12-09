@@ -194,11 +194,15 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           <Text style={styles.cardHeader}>Review Items</Text>
           {items.map(({ product, quantity }) => (
             <View key={product.id} style={styles.itemRow}>
-              <Image
-                source={{ uri: product.images[0] }}
-                style={styles.itemImage}
-                resizeMode="contain"
-              />
+              {product.images?.[0] ? (
+                <Image
+                  source={{ uri: product.images[0] }}
+                  style={styles.itemImage}
+                  resizeMode="contain"
+                />
+              ) : (
+                <View style={styles.itemImage} />
+              )}
               <View style={styles.itemMeta}>
                 <Text numberOfLines={1} style={styles.itemName}>
                   {product.name}

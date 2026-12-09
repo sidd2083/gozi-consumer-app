@@ -48,11 +48,13 @@ export const FloatingCartBar: React.FC<FloatingCartBarProps> = ({
                   { marginLeft: idx === 0 ? 0 : -10 },
                 ]}
               >
-                <Image
-                  source={{ uri: item.product.images[0] }}
-                  style={styles.thumbnail}
-                  resizeMode="contain"
-                />
+                {item.product.images?.[0] ? (
+                  <Image
+                    source={{ uri: item.product.images[0] }}
+                    style={styles.thumbnail}
+                    resizeMode="contain"
+                  />
+                ) : null}
               </View>
             ))}
           </View>
