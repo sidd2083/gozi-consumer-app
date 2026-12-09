@@ -798,6 +798,7 @@ export async function placeOrder(
         }
 
         const subId = `SUB-${orderId}-${index + 1}`;
+        const pickupOtp = String(Math.floor(1000 + Math.random() * 9000));
         subOrderDocs.push({
           id: subId,
           data: stripUndefinedDeep({
@@ -827,6 +828,8 @@ export async function placeOrder(
             subtotal: s.subtotal,
             platformFee,
             shopEarnings: shopPayout,
+            pickupOtp,
+            pickupOtpVerified: false,
             status: 'PENDING_ACCEPTANCE',
             stockReserved: true,
             stockCommitted: false,
@@ -893,6 +896,8 @@ export async function placeOrder(
         },
         paymentMethod: 'COD',
         paymentStatus: 'pending',
+        customerDeliveryOtp: String(Math.floor(1000 + Math.random() * 9000)),
+        deliveryOtpVerified: false,
         status: initialStatus,
         fulfillmentStage:
           subOrderDocs.length > 0 ? 'WAITING_FOR_SHOP_ACCEPTANCE' : 'ORDER_PLACED',
@@ -965,6 +970,15 @@ export async function placeOrder(
         });
       }
       tx.set(orderRef, fullOrder);
+      tx.set(doc(db!, 'orderOtps', orderId), {
+        orderId,
+        type: 'CUSTOMER_DELIVERY',
+        otp: (fullOrder as any).customerDeliveryOtp,
+        verified: false,
+        attempts: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
       createdOrderForCache = fullOrder;
     });
 

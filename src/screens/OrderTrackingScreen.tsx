@@ -184,6 +184,33 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({
           </View>
         </View>
 
+        {/* Customer Delivery OTP Card */}
+        {(order as any)?.customerDeliveryOtp && order?.status !== 'delivered' && order?.status !== 'cancelled' && (
+          <View style={{
+            backgroundColor: '#ECFDF5',
+            borderColor: '#A7F3D0',
+            borderWidth: 1.5,
+            borderRadius: 16,
+            padding: 14,
+            marginBottom: 14,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 11, fontWeight: '900', color: '#065F46' }}>DELIVERY VERIFICATION OTP</Text>
+              <Text style={{ fontSize: 12, color: '#047857', marginTop: 2 }}>
+                Share this code with the rider when your order arrives.
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#059669', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '900', letterSpacing: 3 }}>
+                {(order as any).customerDeliveryOtp}
+              </Text>
+            </View>
+          </View>
+        )}
+
         {/* Rider Contact Card (Visible once assigned) */}
         {riderDisplay && (
           <View style={styles.riderCard}>
