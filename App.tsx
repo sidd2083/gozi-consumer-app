@@ -38,6 +38,7 @@ function MainAppShell() {
   const [showSplash, setShowSplash] = useState(true);
   const [activeTab, setActiveTab] = useState<TabName>('home');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+  const [categoryFromHome, setCategoryFromHome] = useState<boolean>(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [activeSectionShell, setActiveSectionShell] = useState<{ title: string; subtitle: string } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -73,6 +74,11 @@ function MainAppShell() {
     }
     if (activeTab === 'categories' && selectedCategoryId) {
       setSelectedCategoryId('');
+      if (categoryFromHome) {
+        setCategoryFromHome(false);
+        setTabHistory((h) => (h[h.length - 1] === 'home' ? h.slice(0, -1) : h));
+        setActiveTab('home');
+      }
       return true;
     }
     if (tabHistory.length > 0) {
@@ -307,6 +313,7 @@ function MainAppShell() {
             onNavigateToCategory={(catId) => {
               setTabHistory((h) => [...h, activeTab]);
               setSelectedCategoryId(catId);
+              setCategoryFromHome(true);
               setActiveTab('categories');
             }}
             onNavigateToSearch={() => setSearchOpen(true)}
@@ -329,7 +336,14 @@ function MainAppShell() {
         return (
           <CategoriesTabScreen
             initialCategoryId={selectedCategoryId}
-            onClearInitialCategory={() => setSelectedCategoryId('')}
+            onClearInitialCategory={() => {
+              setSelectedCategoryId('');
+              if (categoryFromHome) {
+                setCategoryFromHome(false);
+                setTabHistory((h) => (h[h.length - 1] === 'home' ? h.slice(0, -1) : h));
+                setActiveTab('home');
+              }
+            }}
             onSelectProduct={(prod) => setSelectedProduct(prod)}
           />
         );
@@ -371,7 +385,8 @@ function MainAppShell() {
             if (tab !== activeTab) {
               setTabHistory((h) => [...h, activeTab]);
             }
-            if (tab !== 'categories') {
+            setCategoryFromHome(false);
+            if (tab !== 'categories' || activeTab !== 'categories') {
               setSelectedCategoryId('');
             }
             setActiveTab(tab);
