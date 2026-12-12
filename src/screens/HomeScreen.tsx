@@ -32,6 +32,7 @@ import { ActiveOrderCard } from '../components/ActiveOrderCard';
 import { CategoryCard } from '../components/CategoryCard';
 import { ProductCard3Col } from '../components/ProductCard3Col';
 import { SmartLoader } from '../components/SmartLoader';
+import { BlinkitHomeSkeleton } from '../components/ShimmerSkeleton';
 import { subscribeCategories, subscribeProducts, subscribeSections } from '../services/dataService';
 import { calculateDeliveryEta, formatCleanDoorstepAddress } from '../utils/geo';
 import { Category, Product, DepartmentName, StoreSection } from '../types';
@@ -318,6 +319,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onTrackOrder={(orderId) => onNavigateToTracking(orderId)}
         />
 
+        {/* Blinkit / Zepto Shimmer Skeleton while initial catalog loads */}
+        {initialLoading && groupedCategories.length === 0 && availableProducts.length === 0 && (
+          <BlinkitHomeSkeleton />
+        )}
+
         {/* 1st Position: Primary Category Group (Prominent 3-per-row Categories) */}
         {groupedCategories.length > 0 && (
           <View style={styles.sectionBlock}>
@@ -373,7 +379,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </ScrollView>
 
       {/* Smart Loader */}
-      <SmartLoader loading={initialLoading} />
+      <SmartLoader loading={initialLoading} delayMs={600} />
     </View>
   );
 };

@@ -12,6 +12,7 @@ import {
 import { ArrowLeft } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { ProductCard } from '../components/ProductCard';
+import { BlinkitCategoryGridSkeleton } from '../components/ShimmerSkeleton';
 import { subscribeProducts } from '../services/dataService';
 import { Category, Product } from '../types';
 
@@ -34,6 +35,7 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({
 }) => {
   const { width: windowWidth } = useWindowDimensions();
   const [products, setProducts] = useState<Product[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState<boolean>(true);
   const [activeSubCat, setActiveSubCat] = useState<string>('All');
 
   // Responsive 2-column card width inside right feed
@@ -43,8 +45,12 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({
     let active = true;
     setActiveSubCat('All');
     if (category?.id) {
+      setLoadingProducts(true);
       const unsub = subscribeProducts(category.id, (prods) => {
-        if (active) setProducts(prods || []);
+        if (active) {
+          setProducts(prods || []);
+          setLoadingProducts(false);
+        }
       });
       return () => {
         active = false;
@@ -52,6 +58,7 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({
       };
     }
     setProducts([]);
+    setLoadingProducts(false);
     return () => {
       active = false;
     };
@@ -173,7 +180,9 @@ export const CategorySplitScreen: React.FC<CategorySplitScreenProps> = ({
 
         {/* Right 2-Column Vertical Product Grid */}
         <View style={styles.rightFeed}>
-          {filteredProducts.length === 0 ? (
+          {loadingProducts ? (
+            <BlinkitCategoryGridSkeleton />
+          ) : filteredProducts.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>No products found in this category</Text>
             </View>

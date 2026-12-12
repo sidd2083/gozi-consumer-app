@@ -27,6 +27,7 @@ import { ShellSectionScreen } from './src/screens/ShellSectionScreen';
 import { AddressSelectorModal } from './src/components/AddressSelectorModal';
 import { BottomNavBar, TabName } from './src/components/BottomNavBar';
 import { FloatingCartBar } from './src/components/FloatingCartBar';
+import { PageTransitionView } from './src/components/PageTransition';
 import { colors } from './src/constants/theme';
 import { Product } from './src/types';
 
@@ -45,6 +46,7 @@ function MainAppShell() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
+  const [navDirection, setNavDirection] = useState<'forward' | 'back' | 'fade'>('fade');
 
   // Step-by-step Back Navigation (Android Hardware Back + Web popstate)
   const handleStepBack = (): boolean => {
@@ -53,26 +55,32 @@ function MainAppShell() {
       return true;
     }
     if (selectedProduct) {
+      setNavDirection('back');
       setSelectedProduct(null);
       return true;
     }
     if (profileOpen) {
+      setNavDirection('back');
       setProfileOpen(false);
       return true;
     }
     if (searchOpen) {
+      setNavDirection('back');
       setSearchOpen(false);
       return true;
     }
     if (trackingOrderId) {
+      setNavDirection('back');
       setTrackingOrderId(null);
       return true;
     }
     if (activeSectionShell) {
+      setNavDirection('back');
       setActiveSectionShell(null);
       return true;
     }
     if (activeTab === 'categories' && selectedCategoryId) {
+      setNavDirection('back');
       setSelectedCategoryId('');
       if (categoryFromHome) {
         setCategoryFromHome(false);
@@ -83,11 +91,13 @@ function MainAppShell() {
     }
     if (tabHistory.length > 0) {
       const prevTab = tabHistory[tabHistory.length - 1];
+      setNavDirection('back');
       setTabHistory((h) => h.slice(0, -1));
       setActiveTab(prevTab);
       return true;
     }
     if (activeTab !== 'home') {
+      setNavDirection('back');
       setActiveTab('home');
       return true;
     }
@@ -210,61 +220,87 @@ function MainAppShell() {
   // Dedicated Product Page (Hides bottom menu completely)
   if (selectedProduct) {
     return (
-      <ProductScreen
-        product={selectedProduct}
-        onBack={() => setSelectedProduct(null)}
-        onNavigateToCart={() => {
-          setSelectedProduct(null);
-          setActiveTab('cart');
-        }}
-      />
+      <PageTransitionView key={`product-${selectedProduct.id}`} direction="forward">
+        <ProductScreen
+          product={selectedProduct}
+          onBack={() => {
+            setNavDirection('back');
+            setSelectedProduct(null);
+          }}
+          onNavigateToCart={() => {
+            setNavDirection('forward');
+            setSelectedProduct(null);
+            setActiveTab('cart');
+          }}
+        />
+      </PageTransitionView>
     );
   }
 
   if (profileOpen) {
     return (
-      <ProfileScreen
-        onBack={() => setProfileOpen(false)}
-        onNavigateToTracking={(orderId: string) => {
-          setProfileOpen(false);
-          setTrackingOrderId(orderId);
-        }}
-        onNavigateToAddresses={() => setAddressModalVisible(true)}
-      />
+      <PageTransitionView key="profile" direction="forward">
+        <ProfileScreen
+          onBack={() => {
+            setNavDirection('back');
+            setProfileOpen(false);
+          }}
+          onNavigateToTracking={(orderId: string) => {
+            setNavDirection('forward');
+            setProfileOpen(false);
+            setTrackingOrderId(orderId);
+          }}
+          onNavigateToAddresses={() => setAddressModalVisible(true)}
+        />
+      </PageTransitionView>
     );
   }
 
   if (searchOpen) {
     return (
-      <SearchScreen
-        onBack={() => setSearchOpen(false)}
-        onNavigateToCart={() => {
-          setSearchOpen(false);
-          setActiveTab('cart');
-        }}
-      />
+      <PageTransitionView key="search" direction="forward">
+        <SearchScreen
+          onBack={() => {
+            setNavDirection('back');
+            setSearchOpen(false);
+          }}
+          onNavigateToCart={() => {
+            setNavDirection('forward');
+            setSearchOpen(false);
+            setActiveTab('cart');
+          }}
+        />
+      </PageTransitionView>
     );
   }
 
   if (trackingOrderId) {
     return (
-      <OrderTrackingScreen
-        orderId={trackingOrderId}
-        onBackToHome={() => {
-          setTrackingOrderId(null);
-          setActiveTab('home');
-        }}
-      />
+      <PageTransitionView key={`tracking-${trackingOrderId}`} direction="forward">
+        <OrderTrackingScreen
+          orderId={trackingOrderId}
+          onBackToHome={() => {
+            setNavDirection('back');
+            setTrackingOrderId(null);
+            setActiveTab('home');
+          }}
+        />
+      </PageTransitionView>
     );
   }
 
   if (activeSectionShell) {
     return (
-      <ShellSectionScreen
-        title={activeSectionShell.title}
-        subtitle={activeSectionShell.subtitle}
-        onBack={() => setActiveSectionShell(null)}
-      />
+      <PageTransitionView key={`section-${activeSectionShell.title}`} direction="forward">
+        <ShellSectionScreen
+          title={activeSectionShell.title}
+          subtitle={activeSectionShell.subtitle}
+          onBack={() => {
+            setNavDirection('back');
+            setActiveSectionShell(null);
+          }}
+        />
+      </PageTransitionView>
     );
   }
 
@@ -311,25 +347,47 @@ function MainAppShell() {
         return (
           <HomeScreen
             onNavigateToCategory={(catId) => {
+              setNavDirection('forward');
               setTabHistory((h) => [...h, activeTab]);
               setSelectedCategoryId(catId);
               setCategoryFromHome(true);
               setActiveTab('categories');
             }}
-            onNavigateToSearch={() => setSearchOpen(true)}
-            onNavigateToProfile={() => setProfileOpen(true)}
+            onNavigateToSearch={() => {
+              setNavDirection('forward');
+              setSearchOpen(true);
+            }}
+            onNavigateToProfile={() => {
+              setNavDirection('forward');
+              setProfileOpen(true);
+            }}
             onOpenAddressSelector={() => setAddressModalVisible(true)}
-            onNavigateToTracking={(orderId) => setTrackingOrderId(orderId)}
-            onNavigateToSection={handleNavigateToSection}
-            onSelectProduct={(prod) => setSelectedProduct(prod)}
+            onNavigateToTracking={(orderId) => {
+              setNavDirection('forward');
+              setTrackingOrderId(orderId);
+            }}
+            onNavigateToSection={(key) => {
+              setNavDirection('forward');
+              handleNavigateToSection(key);
+            }}
+            onSelectProduct={(prod) => {
+              setNavDirection('forward');
+              setSelectedProduct(prod);
+            }}
             onScroll={handleScroll}
           />
         );
       case 'orders':
         return (
           <OrdersTabScreen
-            onNavigateToTracking={(orderId) => setTrackingOrderId(orderId)}
-            onExploreProducts={() => setActiveTab('home')}
+            onNavigateToTracking={(orderId) => {
+              setNavDirection('forward');
+              setTrackingOrderId(orderId);
+            }}
+            onExploreProducts={() => {
+              setNavDirection('back');
+              setActiveTab('home');
+            }}
           />
         );
       case 'categories':
@@ -339,19 +397,26 @@ function MainAppShell() {
             onClearInitialCategory={() => {
               setSelectedCategoryId('');
               if (categoryFromHome) {
+                setNavDirection('back');
                 setCategoryFromHome(false);
                 setTabHistory((h) => (h[h.length - 1] === 'home' ? h.slice(0, -1) : h));
                 setActiveTab('home');
               }
             }}
-            onSelectProduct={(prod) => setSelectedProduct(prod)}
+            onSelectProduct={(prod) => {
+              setNavDirection('forward');
+              setSelectedProduct(prod);
+            }}
           />
         );
       case 'cart':
         return (
           <CartScreen
             onBack={() => handleStepBack()}
-            onOrderPlaced={(orderId) => setTrackingOrderId(orderId)}
+            onOrderPlaced={(orderId) => {
+              setNavDirection('forward');
+              setTrackingOrderId(orderId);
+            }}
             onOpenAddressSelector={() => setAddressModalVisible(true)}
           />
         );
@@ -365,11 +430,16 @@ function MainAppShell() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.tabContent}>{renderTabContent()}</View>
+      <View style={styles.tabContent}>
+        <PageTransitionView key={`tab-${activeTab}`} direction={navDirection}>
+          {renderTabContent()}
+        </PageTransitionView>
+      </View>
 
       {showBottomNav && (
         <FloatingCartBar
           onPress={() => {
+            setNavDirection('forward');
             setTabHistory((h) => [...h, activeTab]);
             setActiveTab('cart');
           }}
@@ -383,6 +453,7 @@ function MainAppShell() {
           translateY={dockAnim}
           onSelectTab={(tab) => {
             if (tab !== activeTab) {
+              setNavDirection('fade');
               setTabHistory((h) => [...h, activeTab]);
             }
             setCategoryFromHome(false);
