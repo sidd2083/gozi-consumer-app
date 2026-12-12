@@ -7,6 +7,9 @@ import {
   subscribeAppConfig,
   subscribeUserOrdersState,
 } from '../services/dataService';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../services/firebase';
+import { registerForPushNotificationsAsync } from '../services/notificationService';
 import { getCachedUserSession, clearUserSession, saveUserSession } from '../services/authService';
 
 interface AppContextType {
@@ -82,6 +85,18 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     setOrdersLoading(true);
+    registerForPushNotificationsAsync()
+      .then((token) => {
+        if (token && db && user?.uid) {
+          setDoc(
+            doc(db, 'users', user.uid),
+            { expoPushToken: token, updatedAt: new Date().toISOString() },
+            { merge: true }
+          ).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
     const unsub = subscribeUserOrdersState(user.uid, (state) => {
       setOrders(state.orders);
       setOrdersLoading(state.loading);
