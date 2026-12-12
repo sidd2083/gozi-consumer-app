@@ -74,6 +74,28 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return () => unsubscribe();
   }, []);
 
+  // Request default notifications & save device push token for ALL users (signed-in or guest)
+  useEffect(() => {
+    registerForPushNotificationsAsync()
+      .then((token) => {
+        if (!token || !db) return;
+        const docId = user?.uid
+          ? user.uid
+          : `device_${token.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)}`;
+        setDoc(
+          doc(db, 'users', docId),
+          {
+            id: docId,
+            expoPushToken: token,
+            notificationsEnabled: true,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        ).catch(() => {});
+      })
+      .catch(() => {});
+  }, [user?.uid]);
+
   // Persistent real-time user orders stream held at AppContext level so tab/screen switches never lose active orders
   useEffect(() => {
     if (!user?.uid) {
@@ -85,18 +107,6 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     setOrdersLoading(true);
-    registerForPushNotificationsAsync()
-      .then((token) => {
-        if (token && db && user?.uid) {
-          setDoc(
-            doc(db, 'users', user.uid),
-            { expoPushToken: token, updatedAt: new Date().toISOString() },
-            { merge: true }
-          ).catch(() => {});
-        }
-      })
-      .catch(() => {});
-
     const unsub = subscribeUserOrdersState(user.uid, (state) => {
       setOrders(state.orders);
       setOrdersLoading(state.loading);

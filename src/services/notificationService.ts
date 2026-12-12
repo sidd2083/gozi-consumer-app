@@ -20,6 +20,16 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
   if (Platform.OS === 'web') return null;
 
   try {
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'Gozi Updates & Offers',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#16A34A',
+        sound: 'default',
+      }).catch(() => {});
+    }
+
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
 
